@@ -1,171 +1,105 @@
-# Discord配置示例
+# Discord 配置示例（当前 schema）
 
-## 基本配置
+最后更新：2026-02-13
+
+## 1. 最小可运行配置
 
 ```json
 {
-  "channels": {
-    "discord": {
-      "enabled": true,
-      "token": "",
-      "prefix": "!",
-      "allowFrom": ["USER_ID_1", "USER_ID_2"],
-      "allowGuilds": ["GUILD_ID"],
-      "allowChannels": ["CHANNEL_ID"],
-      "admins": ["ADMIN_USER_ID"],
-      "sync_commands": false
-    }
-  },
   "agents": {
     "defaults": {
-      "model": "openai/gpt-4o"
+      "workspace": "~/.fuanagent/workspace",
+      "model": "glm-4.5",
+      "max_iterations": 20,
+      "max_tokens": 4096,
+      "temperature": 0.7
     }
   },
   "providers": {
-    "openrouter": {
-      "apiKey": "sk-or-xxx"
+    "openai": {
+      "apiKey": "YOUR_API_KEY",
+      "apiBase": "YOUR_API_BASE"
     }
+  },
+  "channels": {
+    "discord": {
+      "enabled": true,
+      "token": "YOUR_DISCORD_BOT_TOKEN",
+      "prefix": "!",
+      "allowGuilds": [],
+      "allowChannels": [],
+      "allowFrom": [],
+      "admins": [],
+      "sync_commands": false
+    }
+  },
+  "cron": {
+    "enabled": false,
+    "tasks": []
+  },
+  "heartbeat": {
+    "enabled": true,
+    "interval_seconds": 60
   }
 }
 ```
 
-## 配置說明
-
-### Discord配置參數
-
-| 參數 | 類型 | 默認值 | 說明 |
-|------|------|--------|------|
-| `enabled` | boolean | `false` | 是否啟用Discord渠道 |
-| `token` | string | `""` | Discord Bot Token（從Discord Developer Portal獲取） |
-| `prefix` | string | `"!"` | 文本命令前綴（如 `!help`） |
-| `allowFrom` | array | `[]` | 允許的用戶ID列表（空代表允許所有用戶） |
-| `allowGuilds` | array | `[]` | 允許的服務器ID列表（空代表允許所有） |
-| `allowChannels` | array | `[]` | 允許的頻道ID列表（空代表允許所有） |
-| `admins` | array | `[]` | 管理員用戶ID列表（用於管理命令） |
-| `sync_commands` | boolean | `false` | 是否在啟動時同步斜杠命令（開發環境） |
-
-### 獲取Bot Token
-
-1. 訪問 [Discord Developer Portal](https://discord.com/developers/applications)
-2. 創建或選擇你的應用
-3. 點擊「Bot」→「Add Bot」
-4. 點擊「Reset Token」並複製生成的token
-
-可以使用 `.env` 的 `BOT_TOKEN`，不必將 token 寫入 config。
-
-### 獲取用戶ID
-
-**方法1**：使用Discord.js庫
-```python
-import discord
-
-client = discord.Client(intents=discord.Intents.default())
-client.run('YOUR_TOKEN')
-
-@client.event
-async def on_message(message):
-    if message.content == '!id':
-        await message.channel.send(f"你的用戶ID: {message.author.id}")
-```
-
-**方法2**：啟用開發者模式
-1. Discord設置 → Advanced → 開啟Developer Mode
-2. 在用戶頭像上右鍵 → Copy ID
-
-## 多渠道支持
-
-### 同時啟用多個渠道
+## 2. 推荐安全配置
 
 ```json
 {
   "channels": {
     "discord": {
       "enabled": true,
-      "token": "DISCORD_TOKEN",
-      "allowFrom": ["user1", "user2"]
-    },
-    "telegram": {
-      "enabled": true,
-      "token": "TELEGRAM_TOKEN",
-      "allowFrom": ["user1"]
-    },
-    "whatsapp": {
-      "enabled": false,
-      "bridgeUrl": "ws://localhost:3001",
-      "allowFrom": []
+      "token": "YOUR_DISCORD_BOT_TOKEN",
+      "allowGuilds": ["123456789012345678"],
+      "allowChannels": ["234567890123456789"],
+      "allowFrom": ["345678901234567890"],
+      "admins": ["345678901234567890"],
+      "sync_commands": false
     }
   }
 }
 ```
 
-## Discord Bot命令
+说明：
+- 推荐至少限制 `allowGuilds` 和 `allowChannels`。
+- `allowFrom` 可限制到个人账号或测试账号。
 
-### 斜杠命令
+## 3. 字段说明
 
-| 命令 | 格式 | 說明 |
-|------|------|------|
-| `/ask` | `/ask <問題>` | 向FuanAgent提問 |
-| `/help` | `/help` | 顯示幫助信息 |
-| `/reset` | `/reset` | 重置當前對話 |
-| `/status` | `/status` | 查看Bot和Agent狀態 |
-| `/ping` | `/ping` | 測試連接延遲 |
+- `enabled`: 是否启用 Discord 渠道。
+- `token`: Discord Bot Token。
+- `prefix`: 文本命令前缀（当前主要使用 slash command）。
+- `allowGuilds`: 允许的服务器 ID 列表。
+- `allowChannels`: 允许的频道 ID 列表。
+- `allowFrom`: 允许的用户 ID 列表。
+- `admins`: 管理员 ID 列表（当前保留字段）。
+- `sync_commands`: 启动时同步 slash command。
 
-### 直接聊天
+## 4. 环境变量方案
 
-除了斜杠命令，你也可以直接發送消息，FuanAgent會自動回應：
+当不希望把 token 写入配置时，可使用：
+- `BOT_TOKEN`
+- `DISCORD_BOT_TOKEN`
 
-```
-你: 天氣怎樣？
-Bot: 🤖 FuanAgent: 現在天氣晴朗，溫度22℃，適合外出活動。
-```
+示例：
 
-## Discord Intents配置
-
-確保在Discord Developer Portal中啟用以下Intents：
-
-- ✅ **Message Content Intent**（必需）
-- ⚪ **Guild Members Intent**（可選 - 用戶相關功能）
-- ⚪ **Guild Presences Intent**（可選 - 在線狀態）
-
-## Bot邀請鏈接生成
-
-### 基本權限
-
-```url
-https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=2147483647&scope=bot
+```powershell
+$env:DISCORD_BOT_TOKEN='YOUR_DISCORD_BOT_TOKEN'
+fuanagent gateway
 ```
 
-### 自定義權限
+## 5. 验证步骤
 
-1. 訪問 [Discord OAuth2 URL Generator](https://discord.com/developers/applications)
-2. 選擇權限並複製生成的URL
+1. 启动：
 
-## 故障排除
+```bash
+fuanagent gateway
+```
 
-### Bot無法連接
+2. 在 Discord 执行：
+- `/status`
+- `/ask hello`
 
-- 檢查token是否正確
-- 確認bot已在服務器中
-- 檢查網路連接
-
-### 消息不會發送
-
-- 檢查Intents是否正確配置
-- 確認用戶不在禁止列表中
-- 查看Bot 日誌：`journalctl -u fuanagent -f`
-
-### 斜杠命令不工作
-
-- 確認命令已同步（開發環境）
-- 檢查Bot有管理員權限
-- 嘗試重啟Bot
-
-## 詳展功能
-
-- Embeds消息
-- 文件上傳/下載
-- 反應和投票
-- 線程化對話
-- 語音功能
-
-詳細說明請參考：`DISCORD_BOT_GUIDE.md`
+3. 观察是否收到回复与日志输出。

@@ -1,64 +1,43 @@
-# Phase 3 - 渠道集成执行记录
+# Phase 3（V3）：安全与稳定性硬化
 
-本阶段记录每个已上线功能的作用、实现路线与遇到的问题。
+目标：在 V1/V2 可用基础上，做你要求的安全审计与长稳运行。  
+周期建议：2-3 周
 
-## 1) MessageBus 与事件模型
+## 1. 开发任务
 
-1. 作用
-- 解耦渠道与核心处理，统一入站与出站消息流。
+1. 最小安全验证机制
+- 增加 Gateway token 校验。
+- 增加 Discord 用户校验策略（allowlist 强化）。
+- 保留单用户优先，不引入复杂权限层级。
 
-2. 实现路线
-- 新增 `InboundMessage` / `OutboundMessage` 数据结构。
-- 新增 `MessageBus`（inbound/outbound queue + dispatch）。
+2. 审计系统升级
+- 危险操作统一结构化日志（JSONL）。
+- 日志字段至少包含：
+  - 时间
+  - 会话
+  - 发起用户
+  - 命令摘要
+  - 结果状态
 
-3. 遇到的问题
-- 无阻断问题。
+3. `exec` 风险控制强化
+- 扩展 deny pattern。
+- 增加超时与输出截断策略统一配置。
+- 增加“高风险命令告警”。
 
-## 2) Channel 抽象与 ChannelManager
+4. 稳定性工程
+- 长时运行测试（至少 24h）。
+- 异常恢复机制（渠道断线重连、任务超时处理）。
+- 故障注入回归测试。
 
-1. 作用
-- 统一渠道接口与生命周期管理，便于扩展。
+## 2. 测试任务
 
-2. 实现路线
-- `BaseChannel` 抽象定义 `start/stop/send`。
-- `ChannelManager` 负责启动、停止与出站分发。
+- 安全策略测试。
+- 审计日志完整性测试。
+- 异常恢复测试。
+- 长时冒烟测试。
 
-3. 遇到的问题
-- 无阻断问题。
+## 3. 验收标准
 
-## 3) Discord 集成
-
-1. 作用
-- 支持 Discord 作为主要通信渠道。
-
-2. 实现路线
-- `discord.py` 实现 Bot 与 slash commands。
-- 通过 MessageBus 转发消息并回传结果。
-- 允许配置 guild/channel allowlist。
-
-3. 遇到的问题
-- 无阻断问题。
-
-## 4) Gateway 入口
-
-1. 作用
-- 一键启动 MessageBus + Channel + AgentLoop。
-
-2. 实现路线
-- 新增 `fuanagent gateway` 命令。
-
-3. 遇到的问题
-- 无阻断问题。
-
-## 5) 验收与运行确认
-
-1. 作用
-- 记录实际联通与可用性验证结果。
-
-2. 实现路线
-- 运行 `uv run fuanagent gateway` 启动。
-- 在指定 Discord Guild/Channel 使用 `/ask` 验证回覆。
-- `uv run pytest` 确认测试通过。
-
-3. 遇到的问题
-- 初次未配置 `channels.discord` 导致 Bot 离线，补齐配置后恢复。
+- 高风险操作全部有日志且可追溯。
+- Discord 中断可自动恢复。
+- 连续运行稳定，无关键阻断故障。

@@ -1,248 +1,88 @@
-# FuanAgent
+# FuanBOT 文档总览（OpenClaw 对齐版）
 
-FuanAgent 是一个轻量级个人 AI 助手框架，提供对话、工具调用、会话记忆、多渠道接入、定时任务和子任务能力。
+最后更新：2026-02-13
 
-当前版本重点：
-- 提供稳定的本地与网关运行模式。
-- 保留最小且可维护的核心模块。
-- 已废弃并移除 MCP 工具链（`mcp_playwright`）。
+## 1. 项目定位
 
-## 1. 功能概览
+FuanBOT 是一个 Python 实现的个人 AI 助手框架，当前目标从“复刻 Nanobot”切换为“做一个可持续演进的 OpenClaw 小型复刻版”。
 
-已实现能力：
-- Agent 对话循环与工具调用（多轮）。
-- 文件工具：`read_file`、`write_file`、`edit_file`、`list_dir`。
-- 命令工具：`exec`（含基础危险命令拦截）。
-- 会话持久化（JSONL）。
-- 记忆系统（长期记忆 + 每日记忆）。
-- Skills 扫描与摘要注入。
-- MessageBus + ChannelManager。
-- Discord 渠道（文本消息 + `/ask`、`/reset`、`/status`）。
-- Cron 静态定时任务。
-- Heartbeat 运行状态日志。
-- Subagent 后台任务（`spawn`）。
+核心原则：
+- 保持小而稳的代码体量，优先交付可运行能力。
+- 先实现 OpenClaw 的关键架构思想，再逐步补齐功能面。
+- 文档必须与当前代码状态一致，不写“理论完成”。
 
-当前限制：
-- `message` 工具仍为占位实现。
-- Discord `/reset` 为占位提示，不会真实清理会话。
+## 2. 当前基线（代码已验证）
 
-## 2. 环境要求
+本仓库当前能力（基于 `src/fuanagent` 与 `tests`）：
+- Agent 循环与工具调用：已实现。
+- 工具：`read_file`、`write_file`、`edit_file`、`list_dir`、`exec`、`spawn`。
+- 会话：JSONL 持久化，路径 `~/.fuanagent/sessions`。
+- 记忆：`workspace/memory/MEMORY.md` + `workspace/memory/YYYY-MM-DD.md`。
+- Skills：扫描并注入摘要，支持 frontmatter 基础字段。
+- 渠道：Discord（消息与 `/ask`、`/status`，`/reset` 仍是占位行为）。
+- 调度：Cron 静态任务、Heartbeat 运行日志。
 
-- Python: `>=3.11`
-- 推荐在虚拟环境中运行。
-- Windows / Linux 均可运行（当前仓库以 Windows 使用路径示例为主）。
+已知缺口：
+- `message` 工具仍是占位实现。
+- 缺少 OpenClaw 风格的统一 WS 控制平面。
+- 缺少配对机制、细粒度策略引擎和多渠道矩阵。
+- 缺少插件化、节点能力（camera/screen/location/canvas）。
 
-## 3. 安装
+## 3. 验证结果
+
+2026-02-13 在本地执行：
 
 ```bash
-python -m venv .venv
-.venv\\Scripts\\activate
-python -m pip install -U pip
-python -m pip install -e .
+.\\.venv\\Scripts\\python.exe -m pytest -q tests
 ```
 
-开发依赖：
+结果：`23 passed`。
 
-```bash
-python -m pip install -e .[dev]
-```
+说明：在当前环境下 `tmp_path` 需要提权运行 pytest，已按同命令提权验证通过。
 
-## 4. 快速开始
+## 4. 文档导航
 
-初始化默认配置：
+- 架构差距分析：`docs/analysis/NANOBOT_ANALYSIS.md`
+- 总路线图：`docs/roadmap/MVP_ROADMAP.md`
+- 决策冻结（问卷结论）：`docs/overview/DECISIONS_20260213.md`
+- 分阶段任务：
+  - `docs/phase/phase1.md`
+  - `docs/phase/phase2.md`
+  - `docs/phase/phase3.md`
+  - `docs/phase/phase4.md`
+- Discord 现状与接入：
+  - `docs/integrations/DISCORD_INTEGRATION_SUMMARY.md`
+  - `docs/integrations/DISCORD_BOT_GUIDE.md`
+  - `docs/integrations/DISCORD_CONFIG_EXAMPLE.md`
+- 需求澄清问题清单：`docs/overview/QUESTIONS_FOR_OWNER.md`
+
+## 5. 开发使用
+
+初始化配置：
 
 ```bash
 fuanagent onboard
 ```
 
-默认配置位置：
-- `~/.fuanagent/config.json`
-
-单次问答：
+单次对话：
 
 ```bash
-fuanagent agent -m 'What is 2+2?'
+fuanagent agent -m 'Hello'
 ```
 
-交互模式：
-
-```bash
-fuanagent agent
-```
-
-启动网关（消息总线 + 渠道）：
+启动网关：
 
 ```bash
 fuanagent gateway
 ```
 
-## 5. 配置说明
+## 6. 迁移策略（从 Nanobot 路线切到 OpenClaw 路线）
 
-配置模型定义见：`src/fuanagent/config/schema.py`。
+从本版开始：
+- 不再以“对齐 Nanobot 功能清单”为目标。
+- 以“OpenClaw 架构要点最小化落地”为主线：
+  1. 控制平面能力（协议、状态、路由）。
+  2. 安全与访问策略（配对、allowlist、群策略）。
+  3. 多渠道与工具生态。
 
-最小示例：
-
-```json
-{
-  "agents": {
-    "defaults": {
-      "workspace": "~/.fuanagent/workspace",
-      "model": "glm-4.5",
-      "max_iterations": 20,
-      "max_tokens": 4096,
-      "temperature": 0.7
-    }
-  },
-  "providers": {
-    "openai": {
-      "apiKey": "",
-      "apiBase": ""
-    }
-  },
-  "channels": {
-    "discord": {
-      "enabled": false,
-      "token": "",
-      "prefix": "!",
-      "allowGuilds": [],
-      "allowChannels": [],
-      "allowFrom": [],
-      "admins": [],
-      "sync_commands": false
-    }
-  },
-  "cron": {
-    "enabled": false,
-    "tasks": []
-  },
-  "heartbeat": {
-    "enabled": false,
-    "interval_seconds": 60
-  }
-}
-```
-
-字段说明：
-- `agents.defaults.workspace`: 工作目录。
-- `agents.defaults.model`: 默认模型名。
-- `providers.openai.apiKey/apiBase`: LiteLLM 使用的上游凭据与地址。
-- `channels.discord.*`: Discord 渠道开关与白名单控制。
-- `cron.tasks[]`: 定时触发 prompt。
-- `heartbeat.interval_seconds`: 心跳日志间隔。
-
-兼容性说明：
-- 旧配置中若仍包含 `mcp` 字段，加载时会被忽略，不会中断运行。
-
-## 6. CLI 接口
-
-入口：`src/fuanagent/cli/commands.py`
-
-### 6.1 `fuanagent onboard`
-- 作用：生成默认配置文件。
-
-### 6.2 `fuanagent agent`
-参数：
-- `-m, --message`: 单次消息。
-- `--config`: 指定配置文件路径。
-- `--trace`: 开启实时 trace 日志。
-
-### 6.3 `fuanagent gateway`
-参数：
-- `--config`: 指定配置文件路径。
-- `--trace`: 开启 trace。
-
-## 7. 内置工具接口
-
-工具注册位置：`src/fuanagent/agent/loop.py`
-
-当前工具：
-- `read_file(path)`
-- `write_file(path, content)`
-- `edit_file(path, old_text, new_text, count?)`
-- `list_dir(path='.', recursive=false, max_entries=200)`
-- `exec(command, working_dir?, timeout_seconds?)`
-- `message(content, channel?, chat_id?)`（占位）
-- `spawn(task, label?, session_key?)`
-
-说明：
-- 所有文件类工具限制在 workspace 范围内。
-- `exec` 工具有基础危险命令拦截，不等价于沙箱。
-
-## 8. 核心模块与接口
-
-### 8.1 Provider 抽象
-文件：`src/fuanagent/providers/base.py`
-
-- `LLMProvider.chat(messages, tools, model, max_tokens, temperature) -> LLMResponse`
-- `LLMResponse` 包含：`content`、`tool_calls`、`finish_reason`、`usage`
-
-默认实现：`LiteLLMProvider`（`src/fuanagent/providers/litellm_provider.py`）
-
-### 8.2 消息总线
-文件：`src/fuanagent/bus/events.py`, `src/fuanagent/bus/queue.py`
-
-- `InboundMessage`: `channel/sender_id/chat_id/content/metadata`
-- `OutboundMessage`: `channel/chat_id/content/reply_to/metadata`
-- `MessageBus`: inbound/outbound 异步队列 + 订阅派发
-
-### 8.3 会话与记忆
-- 会话：`src/fuanagent/session/manager.py`
-  - 存储目录：`~/.fuanagent/sessions`
-  - 格式：每会话一个 JSONL
-- 记忆：`src/fuanagent/agent/memory.py`
-  - `workspace/memory/MEMORY.md`
-  - `workspace/memory/YYYY-MM-DD.md`
-
-### 8.4 调度与状态
-- Cron：`src/fuanagent/cron/service.py`
-- Heartbeat：`src/fuanagent/heartbeat/service.py`
-
-## 9. Discord 使用
-
-开启步骤：
-1. 配置 `channels.discord.enabled=true`
-2. 提供 `token`（或设置环境变量 `BOT_TOKEN` / `DISCORD_BOT_TOKEN`）
-3. 可选配置 `allowGuilds/allowChannels/allowFrom`
-4. 运行 `fuanagent gateway`
-
-## 10. 日志与调试
-
-- Trace 日志：`~/.fuanagent/logs/agent_trace.log`（`--trace` 开启）
-- 建议排查顺序：
-  1. 先验证 `fuanagent agent -m 'hello'`
-  2. 再验证 `fuanagent gateway`
-  3. 若 Discord 无响应，检查 token 与白名单
-
-## 11. 测试
-
-运行全部测试：
-
-```bash
-.venv\\Scripts\\python.exe -m pytest -q tests
-```
-
-## 12. 目录结构
-
-```text
-FuanBOT/
-├── src/fuanagent/
-│   ├── agent/
-│   ├── bus/
-│   ├── channels/
-│   ├── cli/
-│   ├── config/
-│   ├── cron/
-│   ├── heartbeat/
-│   ├── providers/
-│   └── session/
-├── tests/
-└── docs/
-```
-
-## 13. 变更说明（当前版本）
-
-- 已移除 MCP 相关代码与测试：
-  - 移除 `mcp_playwright` 工具
-  - 移除 `src/fuanagent/mcp/` 模块
-  - 移除配置中的 `mcp` 结构
-- 旧配置中的 `mcp` 字段保持兼容忽略。
+如果需求与路线冲突，以 `docs/overview/QUESTIONS_FOR_OWNER.md` 的确认结果为准。
