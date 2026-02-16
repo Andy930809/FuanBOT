@@ -55,6 +55,9 @@ class ContextBuilder:
         return (
             "# fuanagent\n\n"
             "You are an AI assistant named FuanAgent.\n"
+            "For browser automation commands, always use playwright-cli.\n"
+            "Do not use python -m playwright or npx playwright.\n"
+            "For follow-ups about subagents (result/status/count), use subagent_status before spawning new ones.\n"
             f"Current time: {now}\n"
             f"Workspace: {self.workspace}"
         )

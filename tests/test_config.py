@@ -14,9 +14,23 @@ def test_load_config_from_file(tmp_path):
                 "providers": {"openai": {"apiKey": "test-key"}},
                 "channels": {
                     "discord": {
+                        "mentionOnly": False,
                         "allowGuilds": ["guild"],
                         "allowChannels": ["chan"],
                     }
+                },
+                "tools": {
+                    "web": {
+                        "enabled": True,
+                        "searchEndpoint": "https://example.test/search",
+                    },
+                    "exec": {
+                        "playwrightCommandPolicy": "block",
+                        "captureFullOutput": False,
+                        "outputLogDir": "runtime/exec_logs",
+                        "waitStatusIntervalSeconds": 9,
+                        "codexEvidenceRequired": False,
+                    },
                 },
             }
         ),
@@ -28,8 +42,22 @@ def test_load_config_from_file(tmp_path):
     assert config.providers.openai.api_key == "test-key"
     assert config.channels.discord.allow_guilds == ["guild"]
     assert config.channels.discord.allow_channels == ["chan"]
+    assert config.channels.discord.mention_only is False
+    assert config.tools.web.enabled is True
+    assert config.tools.web.search_endpoint == "https://example.test/search"
+    assert config.tools.exec.playwright_command_policy == "block"
+    assert config.tools.exec.capture_full_output is False
+    assert config.tools.exec.output_log_dir == "runtime/exec_logs"
+    assert config.tools.exec.wait_status_interval_seconds == 9
+    assert config.tools.exec.codex_evidence_required is False
 
 
 def test_load_config_missing_file(tmp_path):
     config = load_config(tmp_path / "missing.json")
     assert config.agents.defaults.model == "glm-4.5"
+    assert config.channels.discord.mention_only is True
+    assert config.tools.exec.playwright_command_policy == "warn"
+    assert config.tools.exec.capture_full_output is True
+    assert config.tools.exec.output_log_dir == "logs/exec_output"
+    assert config.tools.exec.wait_status_interval_seconds == 15
+    assert config.tools.exec.codex_evidence_required is True

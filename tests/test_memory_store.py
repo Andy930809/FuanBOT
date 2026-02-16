@@ -30,3 +30,11 @@ def test_memory_context(tmp_path: Path):
     context = store.get_memory_context()
     assert "Long-term" in context
     assert "Today's Notes" in context
+
+
+def test_append_long_term_with_source(tmp_path: Path):
+    store = MemoryStore(tmp_path)
+    store.append_long_term("remember this", source="discord:chan")
+    content = store.read_long_term()
+    assert "remember this" in content
+    assert "source: discord:chan" in content

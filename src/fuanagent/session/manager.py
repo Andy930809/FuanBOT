@@ -99,3 +99,11 @@ class SessionManager:
             )
             for message in session.messages:
                 handle.write(json.dumps(message) + "\n")
+
+    def delete(self, key: str) -> bool:
+        self._cache.pop(key, None)
+        path = self._get_session_path(key)
+        if not path.exists():
+            return False
+        path.unlink()
+        return True

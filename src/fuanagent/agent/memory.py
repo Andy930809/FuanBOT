@@ -31,6 +31,13 @@ class MemoryStore:
     def write_long_term(self, content: str) -> None:
         self.memory_file.write_text(content, encoding="utf-8")
 
+    def append_long_term(self, content: str, source: str) -> None:
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        line = f"- [{timestamp}] (source: {source}) {content}"
+        existing = self.read_long_term().strip()
+        updated = f"{existing}\n{line}".strip() if existing else line
+        self.write_long_term(updated)
+
     def get_memory_context(self) -> str:
         parts: list[str] = []
 

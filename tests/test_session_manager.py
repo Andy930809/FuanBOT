@@ -25,3 +25,14 @@ def test_session_manager_save_load(monkeypatch, tmp_path: Path):
     )
     first_line = json.loads(raw.splitlines()[0])
     assert first_line["_type"] == "metadata"
+
+
+def test_session_manager_delete(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    manager = SessionManager()
+    session = manager.get_or_create("discord:chan")
+    session.add_message("user", "hello")
+    manager.save(session)
+
+    assert manager.delete("discord:chan")
+    assert not (tmp_path / ".fuanagent" / "sessions" / "discord_chan.jsonl").exists()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from dataclasses import dataclass
 from typing import Dict, Optional
 
@@ -57,11 +58,15 @@ class FuanAgentBot(commands.Bot):
         if not self._is_allowed_message(message):
             return
 
+        content = self._resolve_message_content(message)
+        if content is None:
+            return
+
         inbound = InboundMessage(
             channel="discord",
             sender_id=str(message.author.id),
             chat_id=str(message.channel.id),
-            content=message.content,
+            content=content,
             metadata={
                 "guild_id": str(message.guild.id) if message.guild else None,
                 "channel_id": str(message.channel.id),
@@ -84,6 +89,23 @@ class FuanAgentBot(commands.Bot):
                 return False
 
         return True
+
+    def _resolve_message_content(self, message: discord.Message) -> str | None:
+        content = message.content.strip()
+        if not self.config.mention_only:
+            return content
+        if message.guild is None:
+            return content
+
+        bot_user_id = str(self.user.id) if self.user else None
+        if not bot_user_id:
+            return None
+
+        if not _is_bot_mentioned(message, bot_user_id):
+            return None
+
+        stripped = _strip_bot_mentions(content, bot_user_id).strip()
+        return stripped if stripped else None
 
 
 class DiscordCommands(commands.Cog):
@@ -119,7 +141,31 @@ class DiscordCommands(commands.Cog):
 
     @app_commands.command(name="reset", description="Reset current conversation")
     async def reset(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message("Conversation reset (not implemented)")
+        if not self._is_allowed_interaction(interaction):
+            await interaction.response.send_message("Not allowed", ephemeral=True)
+            return
+
+        await interaction.response.defer(thinking=True)
+        request_id = f"reset:{interaction.id}"
+        future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        self.bot.pending[request_id] = PendingReply(interaction=interaction, future=future)
+
+        inbound = InboundMessage(
+            channel="discord",
+            sender_id=str(interaction.user.id),
+            chat_id=str(interaction.channel_id),
+            content="/reset",
+            metadata={
+                "guild_id": str(interaction.guild_id) if interaction.guild_id else None,
+                "channel_id": str(interaction.channel_id),
+                "reply_to": request_id,
+                "action": "reset",
+            },
+        )
+        await self.bot.bus.publish_inbound(inbound)
+
+        response = await future
+        await interaction.followup.send(response)
 
     @app_commands.command(name="status", description="Show bot status")
     async def status(self, interaction: discord.Interaction) -> None:
@@ -184,19 +230,42 @@ class DiscordChannel(BaseChannel):
         if not msg.chat_id:
             return
 
-        channel = self.bot.get_channel(int(msg.chat_id))
+        channel = await self._resolve_channel(msg.chat_id)
         if channel is None:
+            print(f"Discord send skipped: channel not found (chat_id={msg.chat_id})")
             return
 
         send = getattr(channel, "send", None)
         if not callable(send):
+            print(f"Discord send skipped: channel is not sendable (chat_id={msg.chat_id})")
             return
 
         for chunk in _chunk_text(msg.content, 2000):
-            await send(chunk)
+            try:
+                await send(chunk)
+            except Exception as exc:
+                print(f"Discord send failed (chat_id={msg.chat_id}): {exc}")
+                return
 
     def _get_token(self) -> Optional[str]:
         return self.config.token or os.getenv("BOT_TOKEN") or os.getenv("DISCORD_BOT_TOKEN")
+
+    async def _resolve_channel(self, chat_id: str) -> Optional[object]:
+        if not self.bot:
+            return None
+        try:
+            channel_id = int(chat_id)
+        except ValueError:
+            return None
+
+        channel = self.bot.get_channel(channel_id)
+        if channel is not None:
+            return channel
+
+        try:
+            return await self.bot.fetch_channel(channel_id)
+        except Exception:
+            return None
 
     def _handle_task_result(self, task: asyncio.Task) -> None:
         try:
@@ -211,3 +280,16 @@ def _chunk_text(text: str, limit: int) -> list[str]:
     if len(text) <= limit:
         return [text]
     return [text[i : i + limit] for i in range(0, len(text), limit)]
+
+
+def _is_bot_mentioned(message: discord.Message, bot_user_id: str) -> bool:
+    mentions = getattr(message, "mentions", [])
+    for mention in mentions:
+        if str(getattr(mention, "id", "")) == bot_user_id:
+            return True
+    return False
+
+
+def _strip_bot_mentions(text: str, bot_user_id: str) -> str:
+    pattern = rf"<@!?{re.escape(bot_user_id)}>"
+    return re.sub(pattern, "", text).strip()

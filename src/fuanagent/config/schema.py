@@ -51,6 +51,7 @@ class DiscordConfig(BaseModel):
     enabled: bool = False
     token: Optional[str] = None
     prefix: str = "!"
+    mention_only: bool = Field(default=True, alias="mentionOnly")
     allow_from: list[str] = Field(default_factory=list, alias="allowFrom")
     allow_guilds: list[str] = Field(default_factory=list, alias="allowGuilds")
     allow_channels: list[str] = Field(default_factory=list, alias="allowChannels")
@@ -67,6 +68,44 @@ class ChannelsConfig(BaseModel):
     discord: DiscordConfig = Field(default_factory=DiscordConfig)
 
     model_config = {"extra": "ignore"}
+
+
+class WebToolsConfig(BaseModel):
+    enabled: bool = False
+    search_endpoint: Optional[str] = Field(default=None, alias="searchEndpoint")
+    api_key: Optional[str] = Field(default=None, alias="apiKey")
+    timeout_seconds: int = Field(default=15, alias="timeoutSeconds")
+    user_agent: str = Field(default="FuanAgent/0.1", alias="userAgent")
+
+    model_config = {
+        "extra": "ignore",
+        "populate_by_name": True,
+    }
+
+
+class ExecToolsConfig(BaseModel):
+    audit_enabled: bool = Field(default=True, alias="auditEnabled")
+    audit_path: Optional[str] = Field(default=None, alias="auditPath")
+    playwright_command_policy: str = Field(default="warn", alias="playwrightCommandPolicy")
+    capture_full_output: bool = Field(default=True, alias="captureFullOutput")
+    output_log_dir: str = Field(default="logs/exec_output", alias="outputLogDir")
+    wait_status_interval_seconds: int = Field(default=15, alias="waitStatusIntervalSeconds")
+    codex_evidence_required: bool = Field(default=True, alias="codexEvidenceRequired")
+
+    model_config = {
+        "extra": "ignore",
+        "populate_by_name": True,
+    }
+
+
+class ToolsConfig(BaseModel):
+    web: WebToolsConfig = Field(default_factory=WebToolsConfig)
+    exec: ExecToolsConfig = Field(default_factory=ExecToolsConfig)
+
+    model_config = {
+        "extra": "ignore",
+        "populate_by_name": True,
+    }
 
 
 class CronTaskConfig(BaseModel):
@@ -97,6 +136,7 @@ class AppConfig(BaseSettings):
     agents: AgentsConfig = Field(default_factory=AgentsConfig)
     providers: ProvidersConfig = Field(default_factory=ProvidersConfig)
     channels: ChannelsConfig = Field(default_factory=ChannelsConfig)
+    tools: ToolsConfig = Field(default_factory=ToolsConfig)
     cron: CronConfig = Field(default_factory=CronConfig)
     heartbeat: HeartbeatConfig = Field(default_factory=HeartbeatConfig)
 

@@ -54,11 +54,30 @@ def onboard() -> None:
                 "enabled": False,
                 "token": "",
                 "prefix": "!",
+                "mentionOnly": True,
                 "allowGuilds": [],
                 "allowChannels": [],
                 "allowFrom": [],
                 "admins": [],
                 "sync_commands": False
+            }
+        },
+        "tools": {
+            "web": {
+                "enabled": False,
+                "searchEndpoint": "",
+                "apiKey": "",
+                "timeoutSeconds": 15,
+                "userAgent": "FuanAgent/0.1"
+            },
+            "exec": {
+                "auditEnabled": True,
+                "auditPath": None,
+                "playwrightCommandPolicy": "warn",
+                "captureFullOutput": True,
+                "outputLogDir": "logs/exec_output",
+                "waitStatusIntervalSeconds": 15,
+                "codexEvidenceRequired": True
             }
         },
         "cron": {
@@ -104,6 +123,18 @@ def agent(
         max_tokens=defaults.max_tokens,
         temperature=defaults.temperature,
         trace_enabled=trace,
+        web_enabled=app_config.tools.web.enabled,
+        web_search_endpoint=app_config.tools.web.search_endpoint,
+        web_api_key=app_config.tools.web.api_key,
+        web_timeout_seconds=app_config.tools.web.timeout_seconds,
+        web_user_agent=app_config.tools.web.user_agent,
+        exec_audit_enabled=app_config.tools.exec.audit_enabled,
+        exec_audit_path=app_config.tools.exec.audit_path,
+        playwright_command_policy=app_config.tools.exec.playwright_command_policy,
+        exec_capture_full_output=app_config.tools.exec.capture_full_output,
+        exec_output_log_dir=app_config.tools.exec.output_log_dir,
+        exec_wait_status_interval_seconds=app_config.tools.exec.wait_status_interval_seconds,
+        exec_codex_evidence_required=app_config.tools.exec.codex_evidence_required,
     )
 
     if message:
@@ -148,6 +179,18 @@ def gateway(
         max_tokens=defaults.max_tokens,
         temperature=defaults.temperature,
         trace_enabled=trace,
+        web_enabled=app_config.tools.web.enabled,
+        web_search_endpoint=app_config.tools.web.search_endpoint,
+        web_api_key=app_config.tools.web.api_key,
+        web_timeout_seconds=app_config.tools.web.timeout_seconds,
+        web_user_agent=app_config.tools.web.user_agent,
+        exec_audit_enabled=app_config.tools.exec.audit_enabled,
+        exec_audit_path=app_config.tools.exec.audit_path,
+        playwright_command_policy=app_config.tools.exec.playwright_command_policy,
+        exec_capture_full_output=app_config.tools.exec.capture_full_output,
+        exec_output_log_dir=app_config.tools.exec.output_log_dir,
+        exec_wait_status_interval_seconds=app_config.tools.exec.wait_status_interval_seconds,
+        exec_codex_evidence_required=app_config.tools.exec.codex_evidence_required,
     )
 
     bus = MessageBus()
