@@ -2,6 +2,36 @@
 
 目标：补你明确提出的“控制面板正常 + 自我诊断”。  
 周期建议：2-3 周
+最后更新：2026-02-17
+
+## 0. 当前进度（代码已落地）
+
+已完成（本次迭代）：
+- 会话管理能力（Discord）已落地：
+  - `/new [name]`
+  - `/sessions`
+  - `/switch <session_id>`
+  - `/reset` 仅清理当前活跃会话。
+- 会话键已升级为“频道 + 会话 ID”模式（`channel:chat_id:session_id`）。
+- WS 控制平面 v1 已落地：
+  - 协议：`connect`、`status`、`agent.run`、`events.subscribe`。
+  - 运行形态：Gateway 启动时可按配置开启 WS 服务。
+- 最小 Web 控制台已落地：
+  - 只读状态页与 `/api/status`。
+  - 可展示 `gateway_online`、`discord_connected`、队列长度、最近错误。
+- `doctor` 命令已落地：
+  - 覆盖配置、渠道、Web 工具、控制平面、Web 控制台、运行时命令可用性检查。
+- SQLite 存储层 V1 已落地：
+  - `storage.backend` 支持 `jsonl/sqlite` 切换。
+  - `sqlite` 模式下会话、记忆、exec 审计索引写入同一数据库。
+  - 新增 CLI：`storage-query`、`storage-export`。
+- 已补充对应测试并通过全量回归：
+  - 新增/更新测试覆盖 WS 协议、Web 控制台、doctor、SQLite 会话/记忆/审计、CLI 查询导出。
+  - 本地执行 `.\\.venv\\Scripts\\python.exe -m pytest tests -q`，结果 `71 passed`。
+
+未完成（后续迭代）：
+- 升级说明模板（`docs/upgrade/`）落地。
+- 浏览器自动化最小闭环补测与验收用例补齐。
 
 ## 1. 需求映射
 

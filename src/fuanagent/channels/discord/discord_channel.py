@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 import os
 import re
 from dataclasses import dataclass
@@ -23,7 +24,16 @@ class PendingReply:
     future: asyncio.Future[str]
 
 
+@dataclass
+class ChannelSessionItem:
+    session_id: str
+    label: str
+    updated_at: datetime
+
+
 class FuanAgentBot(commands.Bot):
+    DEFAULT_SESSION_ID = "default"
+
     def __init__(self, config: DiscordConfig, bus: MessageBus) -> None:
         intents = discord.Intents.default()
         intents.message_content = True
@@ -37,6 +47,8 @@ class FuanAgentBot(commands.Bot):
         self.config = config
         self.bus = bus
         self.pending: Dict[str, PendingReply] = {}
+        self.active_session_by_channel: Dict[str, str] = {}
+        self.sessions_by_channel: Dict[str, Dict[str, ChannelSessionItem]] = {}
 
     async def setup_hook(self) -> None:
         await self.add_cog(DiscordCommands(self))
@@ -61,6 +73,8 @@ class FuanAgentBot(commands.Bot):
         content = self._resolve_message_content(message)
         if content is None:
             return
+        session_id = self.get_active_session_id(message.channel.id)
+        self.touch_session(message.channel.id, session_id)
 
         inbound = InboundMessage(
             channel="discord",
@@ -71,9 +85,76 @@ class FuanAgentBot(commands.Bot):
                 "guild_id": str(message.guild.id) if message.guild else None,
                 "channel_id": str(message.channel.id),
                 "message_id": str(message.id),
+                "session_id": session_id,
             },
         )
         await self.bus.publish_inbound(inbound)
+
+    def get_active_session_id(self, channel_id: int | str | None) -> str:
+        key = self._channel_key(channel_id)
+        if key not in self.active_session_by_channel:
+            self._ensure_session(key, self.DEFAULT_SESSION_ID, label=self.DEFAULT_SESSION_ID)
+            self.active_session_by_channel[key] = self.DEFAULT_SESSION_ID
+        return self.active_session_by_channel[key]
+
+    def create_channel_session(self, channel_id: int | str | None, name: str | None) -> ChannelSessionItem:
+        key = self._channel_key(channel_id)
+        base = self._make_session_id(name)
+        session_id = base
+        counter = 2
+        while session_id in self.sessions_by_channel.get(key, {}):
+            session_id = f"{base}-{counter}"
+            counter += 1
+        label = (name or session_id).strip() or session_id
+        item = self._ensure_session(key, session_id, label=label)
+        self.active_session_by_channel[key] = session_id
+        return item
+
+    def switch_channel_session(self, channel_id: int | str | None, session_id: str) -> ChannelSessionItem:
+        key = self._channel_key(channel_id)
+        normalized = session_id.strip()
+        if not normalized:
+            raise ValueError("session_id is empty")
+        item = self._ensure_session(key, normalized, label=normalized)
+        self.active_session_by_channel[key] = normalized
+        return item
+
+    def list_channel_sessions(
+        self, channel_id: int | str | None, limit: int = 10
+    ) -> list[ChannelSessionItem]:
+        key = self._channel_key(channel_id)
+        self.get_active_session_id(channel_id)
+        items = list(self.sessions_by_channel.get(key, {}).values())
+        items.sort(key=lambda item: item.updated_at, reverse=True)
+        return items[:limit]
+
+    def touch_session(self, channel_id: int | str | None, session_id: str) -> None:
+        key = self._channel_key(channel_id)
+        item = self._ensure_session(key, session_id, label=session_id)
+        item.updated_at = datetime.now()
+
+    def _channel_key(self, channel_id: int | str | None) -> str:
+        return str(channel_id) if channel_id is not None else "unknown"
+
+    def _ensure_session(self, channel_key: str, session_id: str, label: str) -> ChannelSessionItem:
+        now = datetime.now()
+        sessions = self.sessions_by_channel.setdefault(channel_key, {})
+        existing = sessions.get(session_id)
+        if existing:
+            existing.updated_at = now
+            if label and existing.label == existing.session_id:
+                existing.label = label
+            return existing
+        item = ChannelSessionItem(session_id=session_id, label=label or session_id, updated_at=now)
+        sessions[session_id] = item
+        return item
+
+    def _make_session_id(self, name: str | None) -> str:
+        if name:
+            slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.strip().lower()).strip("-_")
+            if slug:
+                return slug
+        return datetime.now().strftime("s%Y%m%d%H%M%S")
 
     def _is_allowed_message(self, message: discord.Message) -> bool:
         if self.config.allow_guilds:
@@ -120,6 +201,8 @@ class DiscordCommands(commands.Cog):
 
         await interaction.response.defer(thinking=True)
         request_id = str(interaction.id)
+        session_id = self.bot.get_active_session_id(interaction.channel_id)
+        self.bot.touch_session(interaction.channel_id, session_id)
         future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.bot.pending[request_id] = PendingReply(interaction=interaction, future=future)
 
@@ -132,6 +215,7 @@ class DiscordCommands(commands.Cog):
                 "guild_id": str(interaction.guild_id) if interaction.guild_id else None,
                 "channel_id": str(interaction.channel_id),
                 "reply_to": request_id,
+                "session_id": session_id,
             },
         )
         await self.bot.bus.publish_inbound(inbound)
@@ -147,6 +231,8 @@ class DiscordCommands(commands.Cog):
 
         await interaction.response.defer(thinking=True)
         request_id = f"reset:{interaction.id}"
+        session_id = self.bot.get_active_session_id(interaction.channel_id)
+        self.bot.touch_session(interaction.channel_id, session_id)
         future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.bot.pending[request_id] = PendingReply(interaction=interaction, future=future)
 
@@ -160,6 +246,7 @@ class DiscordCommands(commands.Cog):
                 "channel_id": str(interaction.channel_id),
                 "reply_to": request_id,
                 "action": "reset",
+                "session_id": session_id,
             },
         )
         await self.bot.bus.publish_inbound(inbound)
@@ -167,10 +254,55 @@ class DiscordCommands(commands.Cog):
         response = await future
         await interaction.followup.send(response)
 
+    @app_commands.command(name="new", description="Create and switch to a new session")
+    async def new(self, interaction: discord.Interaction, name: str | None = None) -> None:
+        if not self._is_allowed_interaction(interaction):
+            await interaction.response.send_message("Not allowed", ephemeral=True)
+            return
+
+        item = self.bot.create_channel_session(interaction.channel_id, name=name)
+        await interaction.response.send_message(
+            f"Switched to session `{item.session_id}`."
+        )
+
+    @app_commands.command(name="sessions", description="List channel sessions")
+    async def sessions(self, interaction: discord.Interaction) -> None:
+        if not self._is_allowed_interaction(interaction):
+            await interaction.response.send_message("Not allowed", ephemeral=True)
+            return
+
+        active_session_id = self.bot.get_active_session_id(interaction.channel_id)
+        rows = []
+        for item in self.bot.list_channel_sessions(interaction.channel_id, limit=10):
+            marker = "*" if item.session_id == active_session_id else "-"
+            updated = item.updated_at.strftime("%Y-%m-%d %H:%M:%S")
+            rows.append(f"{marker} {item.session_id} | updated={updated}")
+        content = "Sessions:\n" + "\n".join(rows)
+        await interaction.response.send_message(content)
+
+    @app_commands.command(name="switch", description="Switch active session by id")
+    async def switch(self, interaction: discord.Interaction, session_id: str) -> None:
+        if not self._is_allowed_interaction(interaction):
+            await interaction.response.send_message("Not allowed", ephemeral=True)
+            return
+
+        try:
+            item = self.bot.switch_channel_session(interaction.channel_id, session_id=session_id)
+        except ValueError:
+            await interaction.response.send_message("session_id is required.", ephemeral=True)
+            return
+
+        await interaction.response.send_message(
+            f"Switched to session `{item.session_id}`."
+        )
+
     @app_commands.command(name="status", description="Show bot status")
     async def status(self, interaction: discord.Interaction) -> None:
         latency_ms = int(self.bot.latency * 1000)
-        await interaction.response.send_message(f"OK (latency {latency_ms}ms)")
+        session_id = self.bot.get_active_session_id(interaction.channel_id)
+        await interaction.response.send_message(
+            f"OK (latency {latency_ms}ms, session {session_id})"
+        )
 
     def _is_allowed_interaction(self, interaction: discord.Interaction) -> bool:
         if self.bot.config.allow_guilds:

@@ -18,6 +18,9 @@ class InboundMessage:
 
     @property
     def session_key(self) -> str:
+        session_id = str(self.metadata.get("session_id", "")).strip()
+        if session_id:
+            return f"{self.channel}:{self.chat_id}:{session_id}"
         return f"{self.channel}:{self.chat_id}"
 
 

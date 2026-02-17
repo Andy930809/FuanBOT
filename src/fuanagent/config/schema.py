@@ -132,6 +132,40 @@ class HeartbeatConfig(BaseModel):
     model_config = {"extra": "ignore"}
 
 
+class ControlPlaneConfig(BaseModel):
+    enabled: bool = False
+    host: str = "127.0.0.1"
+    port: int = 8765
+    path: str = "/ws"
+    token: Optional[str] = None
+
+    model_config = {"extra": "ignore"}
+
+
+class WebConsoleConfig(BaseModel):
+    enabled: bool = False
+    host: str = "127.0.0.1"
+    port: int = 8780
+    path_prefix: str = ""
+
+    model_config = {"extra": "ignore"}
+
+
+class StorageSQLiteConfig(BaseModel):
+    path: str = "~/.fuanagent/data/fuanbot.db"
+    journal_mode: str = "WAL"
+    synchronous: str = "NORMAL"
+
+    model_config = {"extra": "ignore"}
+
+
+class StorageConfig(BaseModel):
+    backend: str = "jsonl"
+    sqlite: StorageSQLiteConfig = Field(default_factory=StorageSQLiteConfig)
+
+    model_config = {"extra": "ignore"}
+
+
 class AppConfig(BaseSettings):
     agents: AgentsConfig = Field(default_factory=AgentsConfig)
     providers: ProvidersConfig = Field(default_factory=ProvidersConfig)
@@ -139,6 +173,9 @@ class AppConfig(BaseSettings):
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
     cron: CronConfig = Field(default_factory=CronConfig)
     heartbeat: HeartbeatConfig = Field(default_factory=HeartbeatConfig)
+    control_plane: ControlPlaneConfig = Field(default_factory=ControlPlaneConfig)
+    web_console: WebConsoleConfig = Field(default_factory=WebConsoleConfig)
+    storage: StorageConfig = Field(default_factory=StorageConfig)
 
     model_config = SettingsConfigDict(
         env_prefix="FUANAGENT_",

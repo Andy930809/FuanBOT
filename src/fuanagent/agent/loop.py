@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 from fuanagent.bus import InboundMessage, MessageBus, OutboundMessage
 from fuanagent.providers.base import LLMProvider, LLMResponse
 from fuanagent.session import Session, SessionManager
+from fuanagent.storage import SQLiteStore
 from fuanagent.trace import TraceLogger
 
 from .context import ContextBuilder
@@ -46,6 +47,10 @@ class AgentLoop:
         exec_output_log_dir: str | None = None,
         exec_wait_status_interval_seconds: float = 15.0,
         exec_codex_evidence_required: bool = True,
+        storage_backend: str = "jsonl",
+        storage_sqlite_path: str | None = None,
+        storage_sqlite_journal_mode: str = "WAL",
+        storage_sqlite_synchronous: str = "NORMAL",
     ) -> None:
         self.provider = provider
         self.workspace = workspace.expanduser().resolve()
@@ -65,9 +70,27 @@ class AgentLoop:
         self.exec_output_log_dir = exec_output_log_dir
         self.exec_wait_status_interval_seconds = exec_wait_status_interval_seconds
         self.exec_codex_evidence_required = exec_codex_evidence_required
+        self.storage_backend = str(storage_backend or "jsonl").strip().lower()
+        sqlite_path = storage_sqlite_path or "~/.fuanagent/data/fuanbot.db"
+        self.sqlite_store = (
+            SQLiteStore(
+                Path(sqlite_path),
+                journal_mode=storage_sqlite_journal_mode,
+                synchronous=storage_sqlite_synchronous,
+            )
+            if self.storage_backend == "sqlite"
+            else None
+        )
 
-        self.sessions = SessionManager()
-        self.context = ContextBuilder(self.workspace)
+        self.sessions = SessionManager(
+            backend=self.storage_backend,
+            sqlite_store=self.sqlite_store,
+        )
+        self.context = ContextBuilder(
+            self.workspace,
+            storage_backend=self.storage_backend,
+            sqlite_store=self.sqlite_store,
+        )
         self.tools = ToolRegistry()
         self.subagents = SubagentManager(AgentFactory(self))
         self.trace = TraceLogger(enabled=trace_enabled, echo=trace_echo)
@@ -92,6 +115,7 @@ class AgentLoop:
                 if self.exec_output_log_dir
                 else None,
                 codex_evidence_required=self.exec_codex_evidence_required,
+                audit_sink=self.sqlite_store.record_exec_audit if self.sqlite_store else None,
             )
         )
         self.tools.register(MessageTool())

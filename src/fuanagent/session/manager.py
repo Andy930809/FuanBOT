@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from fuanagent.storage import SQLiteStore
+
 
 @dataclass
 class Session:
@@ -34,7 +36,13 @@ class Session:
 
 
 class SessionManager:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        backend: str = "jsonl",
+        sqlite_store: SQLiteStore | None = None,
+    ) -> None:
+        self.backend = str(backend or "jsonl").strip().lower()
+        self.sqlite_store = sqlite_store
         self.sessions_dir = Path.home() / ".fuanagent" / "sessions"
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         self._cache: Dict[str, Session] = {}
@@ -44,6 +52,9 @@ class SessionManager:
         return self.sessions_dir / f"{safe_key}.jsonl"
 
     def load(self, key: str) -> Optional[Session]:
+        if self.backend == "sqlite":
+            return self._load_sqlite(key)
+
         path = self._get_session_path(key)
         if not path.exists():
             return None
@@ -72,6 +83,20 @@ class SessionManager:
 
         return Session(key=key, messages=messages)
 
+    def _load_sqlite(self, key: str) -> Optional[Session]:
+        if self.sqlite_store is None:
+            raise RuntimeError("sqlite backend requires sqlite_store")
+        payload = self.sqlite_store.load_session(key)
+        if payload is None:
+            return None
+        return Session(
+            key=key,
+            messages=payload["messages"],
+            created_at=datetime.fromisoformat(payload["created_at"]),
+            updated_at=datetime.fromisoformat(payload["updated_at"]),
+            metadata=payload["metadata"],
+        )
+
     def get_or_create(self, key: str) -> Session:
         if key in self._cache:
             return self._cache[key]
@@ -84,6 +109,18 @@ class SessionManager:
         return session
 
     def save(self, session: Session) -> None:
+        if self.backend == "sqlite":
+            if self.sqlite_store is None:
+                raise RuntimeError("sqlite backend requires sqlite_store")
+            self.sqlite_store.save_session(
+                session_key=session.key,
+                created_at=session.created_at.isoformat(),
+                updated_at=session.updated_at.isoformat(),
+                metadata=session.metadata,
+                messages=session.messages,
+            )
+            return
+
         path = self._get_session_path(session.key)
         with path.open("w", encoding="utf-8") as handle:
             handle.write(
@@ -102,6 +139,11 @@ class SessionManager:
 
     def delete(self, key: str) -> bool:
         self._cache.pop(key, None)
+        if self.backend == "sqlite":
+            if self.sqlite_store is None:
+                raise RuntimeError("sqlite backend requires sqlite_store")
+            return self.sqlite_store.delete_session(key)
+
         path = self._get_session_path(key)
         if not path.exists():
             return False

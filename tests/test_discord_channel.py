@@ -22,6 +22,22 @@ def _fake_message(content: str, mentioned_ids: list[str], guild: bool = True):
     )
 
 
+class DummyBot:
+    DEFAULT_SESSION_ID = FuanAgentBot.DEFAULT_SESSION_ID
+    get_active_session_id = FuanAgentBot.get_active_session_id
+    create_channel_session = FuanAgentBot.create_channel_session
+    switch_channel_session = FuanAgentBot.switch_channel_session
+    list_channel_sessions = FuanAgentBot.list_channel_sessions
+    touch_session = FuanAgentBot.touch_session
+    _channel_key = FuanAgentBot._channel_key
+    _ensure_session = FuanAgentBot._ensure_session
+    _make_session_id = FuanAgentBot._make_session_id
+
+    def __init__(self) -> None:
+        self.active_session_by_channel = {}
+        self.sessions_by_channel = {}
+
+
 def test_strip_bot_mentions():
     text = _strip_bot_mentions("<@42> hello <@!42>", "42")
     assert text == "hello"
@@ -78,3 +94,43 @@ async def test_resolve_channel_falls_back_to_fetch():
 
     resolved = await channel._resolve_channel("123")
     assert resolved is fetched
+
+
+def test_session_state_uses_default_session():
+    bot = DummyBot()
+
+    active = bot.get_active_session_id("chan-1")
+    sessions = bot.list_channel_sessions("chan-1")
+
+    assert active == "default"
+    assert len(sessions) == 1
+    assert sessions[0].session_id == "default"
+
+
+def test_session_state_create_session_generates_unique_ids():
+    bot = DummyBot()
+
+    first = bot.create_channel_session("chan-1", "Release Plan")
+    second = bot.create_channel_session("chan-1", "Release Plan")
+
+    assert first.session_id == "release-plan"
+    assert second.session_id == "release-plan-2"
+    assert bot.get_active_session_id("chan-1") == "release-plan-2"
+
+
+def test_session_state_switch_validates_session_id():
+    bot = DummyBot()
+
+    with pytest.raises(ValueError):
+        bot.switch_channel_session("chan-1", "   ")
+
+
+def test_session_state_touch_moves_session_to_top():
+    bot = DummyBot()
+    bot.create_channel_session("chan-1", "alpha")
+    beta = bot.create_channel_session("chan-1", "beta")
+    bot.touch_session("chan-1", "alpha")
+
+    sessions = bot.list_channel_sessions("chan-1")
+    assert sessions[0].session_id == "alpha"
+    assert any(item.session_id == beta.session_id for item in sessions)

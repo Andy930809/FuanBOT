@@ -6,14 +6,22 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
+from fuanagent.storage import SQLiteStore
+
 from .memory import MemoryStore
 from .skills import SkillsLoader
 
 
 class ContextBuilder:
-    def __init__(self, workspace: Path) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        storage_backend: str = "jsonl",
+        sqlite_store: SQLiteStore | None = None,
+    ) -> None:
         self.workspace = workspace
-        self.memory = MemoryStore(workspace)
+        memory_backend = "sqlite" if storage_backend == "sqlite" else "files"
+        self.memory = MemoryStore(workspace, backend=memory_backend, sqlite_store=sqlite_store)
         builtin_skills = Path(__file__).resolve().parents[1] / "skills"
         self.skills = SkillsLoader(workspace, builtin_skills)
 

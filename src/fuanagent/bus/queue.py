@@ -13,6 +13,7 @@ class MessageBus:
         self.inbound: asyncio.Queue[InboundMessage] = asyncio.Queue()
         self.outbound: asyncio.Queue[OutboundMessage] = asyncio.Queue()
         self._outbound_subscribers: Dict[str, List[Callable[[OutboundMessage], Awaitable[None]]]] = {}
+        self._outbound_any_subscribers: List[Callable[[OutboundMessage], Awaitable[None]]] = []
 
     async def publish_inbound(self, msg: InboundMessage) -> None:
         await self.inbound.put(msg)
@@ -36,6 +37,14 @@ class MessageBus:
             self._outbound_subscribers[channel] = []
         self._outbound_subscribers[channel].append(callback)
 
+    def subscribe_outbound_all(
+        self,
+        callback: Callable[[OutboundMessage], Awaitable[None]],
+    ) -> None:
+        self._outbound_any_subscribers.append(callback)
+
     async def _notify_subscribers(self, msg: OutboundMessage) -> None:
         for callback in self._outbound_subscribers.get(msg.channel, []):
+            await callback(msg)
+        for callback in self._outbound_any_subscribers:
             await callback(msg)

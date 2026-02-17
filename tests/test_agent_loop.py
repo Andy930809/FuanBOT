@@ -144,6 +144,39 @@ async def test_agent_loop_reset_action_clears_session(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_agent_loop_reset_only_clears_active_session(monkeypatch, tmp_path):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    provider = NoCallProvider()
+    loop = AgentLoop(provider, workspace=tmp_path, model="gpt-5.2")
+
+    session_one = loop.sessions.get_or_create("discord:chan:s1")
+    session_one.add_message("user", "hello s1")
+    loop.sessions.save(session_one)
+    session_two = loop.sessions.get_or_create("discord:chan:s2")
+    session_two.add_message("user", "hello s2")
+    loop.sessions.save(session_two)
+
+    path_one = tmp_path / ".fuanagent" / "sessions" / "discord_chan_s1.jsonl"
+    path_two = tmp_path / ".fuanagent" / "sessions" / "discord_chan_s2.jsonl"
+    assert path_one.exists()
+    assert path_two.exists()
+
+    inbound = InboundMessage(
+        channel="discord",
+        sender_id="user",
+        chat_id="chan",
+        content="/reset",
+        metadata={"action": "reset", "reply_to": "req-reset", "session_id": "s1"},
+    )
+    outbound = await loop.process_inbound(inbound)
+
+    assert outbound.content == "Conversation reset."
+    assert outbound.reply_to == "req-reset"
+    assert not path_one.exists()
+    assert path_two.exists()
+
+
+@pytest.mark.asyncio
 async def test_agent_loop_exec_approval_command_skips_llm(tmp_path):
     provider = NoCallProvider()
     loop = AgentLoop(provider, workspace=tmp_path, model="gpt-5.2")

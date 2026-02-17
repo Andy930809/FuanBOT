@@ -32,6 +32,14 @@ def test_load_config_from_file(tmp_path):
                         "codexEvidenceRequired": False,
                     },
                 },
+                "storage": {
+                    "backend": "sqlite",
+                    "sqlite": {
+                        "path": "runtime/fuanbot.db",
+                        "journal_mode": "WAL",
+                        "synchronous": "NORMAL",
+                    },
+                },
             }
         ),
         encoding="utf-8",
@@ -50,6 +58,10 @@ def test_load_config_from_file(tmp_path):
     assert config.tools.exec.output_log_dir == "runtime/exec_logs"
     assert config.tools.exec.wait_status_interval_seconds == 9
     assert config.tools.exec.codex_evidence_required is False
+    assert config.storage.backend == "sqlite"
+    assert config.storage.sqlite.path == "runtime/fuanbot.db"
+    assert config.storage.sqlite.journal_mode == "WAL"
+    assert config.storage.sqlite.synchronous == "NORMAL"
 
 
 def test_load_config_missing_file(tmp_path):
@@ -61,3 +73,12 @@ def test_load_config_missing_file(tmp_path):
     assert config.tools.exec.output_log_dir == "logs/exec_output"
     assert config.tools.exec.wait_status_interval_seconds == 15
     assert config.tools.exec.codex_evidence_required is True
+    assert config.control_plane.enabled is False
+    assert config.control_plane.host == "127.0.0.1"
+    assert config.control_plane.port == 8765
+    assert config.control_plane.path == "/ws"
+    assert config.web_console.enabled is False
+    assert config.web_console.port == 8780
+    assert config.web_console.path_prefix == ""
+    assert config.storage.backend == "jsonl"
+    assert config.storage.sqlite.path == "~/.fuanagent/data/fuanbot.db"

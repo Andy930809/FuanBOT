@@ -9,7 +9,7 @@ import locale
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from .base import Tool
 
@@ -38,6 +38,7 @@ class ExecTool(Tool):
         capture_full_output: bool = True,
         output_log_dir: Optional[Path | str] = None,
         codex_evidence_required: bool = True,
+        audit_sink: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
         self._workspace = workspace.expanduser().resolve()
         self._timeout_seconds = timeout_seconds
@@ -54,6 +55,7 @@ class ExecTool(Tool):
         self._output_log_dir = raw_output_log_dir.resolve()
         self._capture_full_output = bool(capture_full_output)
         self._codex_evidence_required = bool(codex_evidence_required)
+        self._audit_sink = audit_sink
         self._playwright_command_policy = self._normalize_playwright_policy(
             playwright_command_policy
         )
@@ -389,18 +391,6 @@ class ExecTool(Tool):
         original_command: Optional[str] = None,
         rewritten_command: Optional[str] = None,
     ) -> str:
-        self._write_audit(
-            command=command,
-            working_dir=working_dir,
-            timeout_seconds=timeout_seconds,
-            status=status,
-            exit_code=exit_code,
-            error=error,
-            started_at=started_at,
-            policy_action=policy_action,
-            original_command=original_command,
-            rewritten_command=rewritten_command,
-        )
         duration_ms = int((datetime.now(timezone.utc) - started_at).total_seconds() * 1000)
         output_path = self._write_output_capture(
             command=command,
@@ -410,6 +400,20 @@ class ExecTool(Tool):
             duration_ms=duration_ms,
             output=output,
             error=error,
+        )
+        self._write_audit(
+            command=command,
+            working_dir=working_dir,
+            timeout_seconds=timeout_seconds,
+            status=status,
+            exit_code=exit_code,
+            error=error,
+            started_at=started_at,
+            duration_ms=duration_ms,
+            output_file=output_path,
+            policy_action=policy_action,
+            original_command=original_command,
+            rewritten_command=rewritten_command,
         )
         if output_path:
             return self._append_evidence(
@@ -515,17 +519,16 @@ class ExecTool(Tool):
         exit_code: Optional[int],
         error: str,
         started_at: datetime,
+        duration_ms: int,
+        output_file: Optional[str] = None,
         policy_action: str = "",
         original_command: Optional[str] = None,
         rewritten_command: Optional[str] = None,
     ) -> None:
-        if not self._audit_enabled:
-            return
-
         now = datetime.now(timezone.utc)
         payload = {
             "timestamp": now.isoformat(),
-            "duration_ms": int((now - started_at).total_seconds() * 1000),
+            "duration_ms": duration_ms,
             "session_key": self._session_key or self._context.get("session_key", ""),
             "channel": self._context.get("channel"),
             "chat_id": self._context.get("chat_id"),
@@ -544,6 +547,16 @@ class ExecTool(Tool):
         if rewritten_command:
             payload["rewritten_command"] = rewritten_command
 
-        self._audit_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._audit_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(payload, ensure_ascii=True) + "\n")
+        if output_file:
+            payload["output_file"] = output_file
+
+        if self._audit_enabled:
+            self._audit_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._audit_path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, ensure_ascii=True) + "\n")
+
+        if self._audit_sink:
+            try:
+                self._audit_sink(payload)
+            except Exception:
+                pass

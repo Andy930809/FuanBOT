@@ -20,6 +20,12 @@ class ChannelManager:
     def register(self, channel: BaseChannel) -> None:
         self._channels[channel.name] = channel
 
+    def channel_names(self) -> list[str]:
+        return list(self._channels.keys())
+
+    def get_channel(self, name: str) -> BaseChannel | None:
+        return self._channels.get(name)
+
     async def start(self) -> None:
         self._running = True
         for channel in self._channels.values():
