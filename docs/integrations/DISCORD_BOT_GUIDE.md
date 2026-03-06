@@ -1,6 +1,6 @@
-# Discord 接入指南（FuanBOT 当前实现）
+﻿# Discord 接入指南（FuanBOT 当前实现）
 
-最后更新：2026-02-13
+最后更新：2026-03-06
 
 本指南只覆盖仓库当前实现，不包含未来规划特性。
 
@@ -8,15 +8,21 @@
 
 当前支持：
 - Discord 文本消息接入。
-- `/ask`、`/status`、`/reset` 三个 slash command。
+- Guild 中按 `mentionOnly` 规则触发，DM 默认直接触发。
+- Slash command：
+  - `/ask`
+  - `/status`
+  - `/reset`
+  - `/new`
+  - `/sessions`
+  - `/switch`
 - 出站文本分片发送。
 - 基础 allowlist 控制。
-- 可作为 Phase 1 目标改造成“默认 @ 触发”模式。
 
 当前不支持：
-- 真正的会话 reset。
-- 复杂权限策略（pairing、分级权限）。
+- pairing、复杂权限分级。
 - 线程、反应、嵌入消息高级动作。
+- 跨重启的 Discord 会话目录索引。
 
 ## 2. Discord 侧准备
 
@@ -41,6 +47,7 @@
       "enabled": true,
       "token": "YOUR_DISCORD_BOT_TOKEN",
       "prefix": "!",
+      "mentionOnly": true,
       "allowGuilds": [],
       "allowChannels": [],
       "allowFrom": [],
@@ -52,6 +59,7 @@
 ```
 
 说明：
+- `mentionOnly = true` 时，Guild 中需要 `@bot` 才触发；DM 不受影响。
 - `allowGuilds` 为空表示不限制服务器。
 - `allowChannels` 为空表示不限制频道。
 - `allowFrom` 为空表示不限制用户。
@@ -59,8 +67,8 @@
 
 Token 读取顺序：
 - `channels.discord.token`
-- `BOT_TOKEN` 环境变量
-- `DISCORD_BOT_TOKEN` 环境变量
+- `BOT_TOKEN`
+- `DISCORD_BOT_TOKEN`
 
 ## 4. 启动方式
 
@@ -82,14 +90,20 @@ fuanagent gateway
 
 入站链路：
 1. Discord 消息进入 `FuanAgentBot.on_message`。
-2. 转为 `InboundMessage` 写入 `MessageBus`。
+2. 经 allowlist 与 `mentionOnly` 判断后，转为 `InboundMessage` 写入 `MessageBus`。
 3. `AgentLoop` 消费后生成回复。
 4. 回复以 `OutboundMessage` 回到 `DiscordChannel.send`。
 
 slash command 链路：
 1. `/ask` 创建 pending future。
 2. 入站消息携带 `reply_to`。
-3. 出站消息按 `reply_to` 命中 pending 并返回 followup。
+3. 出站消息按 `reply_to` 命中 pending，并返回 followup。
+
+会话链路：
+1. 每个频道维护一个活跃 `session_id`。
+2. `/new` 创建并切换。
+3. `/switch` 切换当前活跃会话。
+4. `/reset` 只清理当前活跃会话。
 
 ## 6. 调试建议
 
@@ -105,19 +119,24 @@ slash command 链路：
 - 检查模型配置和 API 凭据。
 - 检查 `allowGuilds/allowChannels/allowFrom` 是否误拦截。
 
-3. 普通消息无响应
-- 检查频道权限。
+3. 群聊普通消息无响应
+- 检查是否启用了 `mentionOnly`。
+- 检查消息是否正确 mention bot。
 - 检查是否被 allowlist 拦截。
+
+4. `/switch` 或 `/sessions` 结果异常
+- 检查当前进程是否刚重启。
+- 当前会话目录视图主要为运行时内存视图，非完整持久索引。
 
 ## 7. 开发注意事项
 
-- 渠道层不做业务决策，只做平台适配和数据转换。
-- 访问控制逻辑应逐步收敛到统一策略引擎（后续阶段）。
-- 新增 Discord 行为时必须补集成测试。
+- 渠道层主要负责平台适配与数据转换，不承载复杂业务策略。
+- 路由、策略、Subagent 编排等逻辑应逐步收敛到统一 runtime。
+- 新增 Discord 行为时必须补测试。
 
-## 8. 与路线图对齐
+## 8. 关联文档
 
-本指南对应：
 - 当前状态：`docs/integrations/DISCORD_INTEGRATION_SUMMARY.md`
 - 总路线图：`docs/roadmap/MVP_ROADMAP.md`
-- Phase 1 任务：`docs/phase/phase1.md`
+- 当前阶段：`docs/phase/phase2.md`
+- 当前重构清单：`docs/roadmap/FUANBOT_OPENCLAW_2_WEEK_REFACTOR_PLAN_20260306.md`
