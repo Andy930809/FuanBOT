@@ -132,6 +132,53 @@ async def test_exec_tool_playwright_warn_policy(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+async def test_exec_tool_warns_for_high_risk_pipe_command(tmp_path: Path):
+    tool = ExecTool(tmp_path)
+    result = await tool.execute(command="echo Write-Output ok | powershell -Command -")
+
+    assert "Warning: High-risk command detected" in result
+    assert "ok" in result
+
+    audit_path = tmp_path / "logs" / "exec_audit.jsonl"
+    payload = json.loads(audit_path.read_text(encoding="utf-8").splitlines()[-1])
+    assert payload["status"] == "ok"
+    assert payload["policy_action"] == "high_risk_warn"
+
+
+@pytest.mark.asyncio
+async def test_exec_tool_uses_default_timeout_from_configured_constructor(tmp_path: Path):
+    tool = ExecTool(tmp_path, timeout_seconds=1)
+    command = f'"{sys.executable}" -c "import time; time.sleep(2)"'
+
+    result = await tool.execute(command=command)
+
+    assert "Timeout after 1s" in result
+
+    audit_path = tmp_path / "logs" / "exec_audit.jsonl"
+    payload = json.loads(audit_path.read_text(encoding="utf-8").splitlines()[-1])
+    assert payload["status"] == "timeout"
+    assert payload["timeout_seconds"] == 1
+
+
+@pytest.mark.asyncio
+async def test_exec_tool_truncates_large_result_but_keeps_full_output_file(tmp_path: Path):
+    tool = ExecTool(tmp_path, result_max_chars=120)
+    payload_text = "A" * 400
+    command = f'"{sys.executable}" -c "print(\'{payload_text}\')"'
+
+    result = await tool.execute(command=command)
+
+    assert "[Output truncated]" in result
+    assert "shown_chars=120" in result
+    assert "total_chars=" in result
+    log_match = re.search(r"^output_file=(.+)$", result, flags=re.MULTILINE)
+    assert log_match is not None
+    output_file = Path(log_match.group(1).strip())
+    full_output = output_file.read_text(encoding="utf-8")
+    assert payload_text in full_output
+
+
+@pytest.mark.asyncio
 async def test_exec_tool_requires_approval_for_destructive_command(tmp_path: Path):
     tool = ExecTool(tmp_path)
     result = await tool.execute(command="git reset --hard")
@@ -202,10 +249,20 @@ async def test_message_tool_without_runtime_context():
 @pytest.mark.asyncio
 async def test_spawn_tool():
     class FakeManager:
-        def spawn(self, task, session_key, label="", reuse_if_running=True):
+        def spawn(
+            self,
+            task,
+            session_key,
+            label="",
+            reuse_if_running=True,
+            timeout_seconds=None,
+            notify_context=None,
+        ):
             assert task == "do thing"
             assert session_key == "cli:test"
             assert reuse_if_running is True
+            assert timeout_seconds is None
+            assert notify_context is None
             return "subagent-1"
 
     adapter = SubagentAdapter()
@@ -214,6 +271,46 @@ async def test_spawn_tool():
     tool = SpawnTool(adapter)
     result = await tool.execute(task="do thing")
     assert "subagent-1" in result
+
+
+@pytest.mark.asyncio
+async def test_spawn_tool_passes_runtime_notify_context():
+    class FakeManager:
+        def spawn(
+            self,
+            task,
+            session_key,
+            label="",
+            reuse_if_running=True,
+            timeout_seconds=None,
+            notify_context=None,
+        ):
+            assert task == "do thing"
+            assert session_key == "cli:test"
+            assert timeout_seconds == 12
+            assert notify_context == {
+                "bus": bus,
+                "channel": "discord",
+                "chat_id": "chan-1",
+            }
+            return "subagent-2"
+
+    bus = MessageBus()
+    adapter = SubagentAdapter()
+    adapter.attach(FakeManager())
+    tool = SpawnTool(adapter)
+    tool.set_context(
+        {
+            "bus": bus,
+            "channel": "discord",
+            "chat_id": "chan-1",
+            "session_key": "cli:test",
+        }
+    )
+    tool.set_session_key("cli:test")
+
+    result = await tool.execute(task="do thing", timeout_seconds=12)
+    assert "subagent-2" in result
 
 
 @pytest.mark.asyncio

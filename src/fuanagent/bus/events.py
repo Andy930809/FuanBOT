@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from fuanagent.routing import resolve_route
+
 
 @dataclass
 class InboundMessage:
@@ -18,10 +20,12 @@ class InboundMessage:
 
     @property
     def session_key(self) -> str:
-        session_id = str(self.metadata.get("session_id", "")).strip()
-        if session_id:
-            return f"{self.channel}:{self.chat_id}:{session_id}"
-        return f"{self.channel}:{self.chat_id}"
+        route = resolve_route(
+            channel=self.channel,
+            chat_id=self.chat_id,
+            metadata=self.metadata,
+        )
+        return route.session_key
 
 
 @dataclass

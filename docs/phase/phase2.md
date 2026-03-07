@@ -1,7 +1,7 @@
 ﻿# Phase 2（V2）：控制平面与自诊断
 
-最后更新：2026-03-06
-状态：基本完成
+最后更新：2026-03-07
+状态：已完成（含存储策略收口）
 
 ## 1. 当前进度
 
@@ -12,9 +12,11 @@
 - 最小 Web 控制台已落地：状态页与 `/api/status`。
 - `doctor` 已落地。
 - SQLite 存储层 V1 已落地：会话、记忆、`exec` 审计索引统一入库。
+- 存储默认主路径已冻结为 `sqlite`，`jsonl` 仅保留兼容读取。
 - CLI 已支持 `storage-query`、`storage-export`。
+- `doctor` 已补充存储后端与 SQLite 路径检查。
 - Codex 调用链路已支持等待播报、输出证据和审批流程。
-- 全量回归已通过：`71 passed`。
+- 全量回归已通过：`88 passed`（Phase 2 收口时快照；当前总量见总览文档）。
 
 未完成：
 - 升级说明模板（`docs/upgrade/`）尚未建立。
@@ -53,9 +55,10 @@
 - 危险命令需要审批。
 
 ### 3.5 SQLite 存储层
-- `storage.backend` 支持 `jsonl/sqlite`。
-- `sqlite` 模式下会话、记忆、审计索引写入统一数据库。
-- 提供 CLI 查询和导出。
+- `storage.backend` 支持 `jsonl/sqlite`，其中 `sqlite` 为默认主路径。
+- `sqlite` 模式下新数据写入统一数据库；旧 JSONL/MEMORY 文件保留兼容读取，不做自动迁移。
+- `storage-query`、`storage-export` 继续作为 SQLite 主路径下的查询与导出入口。
+- `doctor` 会明确提示 `jsonl` 仅为兼容模式，并检查 SQLite 路径是否可初始化。
 
 ## 4. 残留任务
 
@@ -76,7 +79,7 @@
 .\\.venv\\Scripts\\python.exe -m pytest tests -q
 ```
 
-结果：`71 passed`
+结果：`88 passed`（Phase 2 收口时快照）
 
 ## 6. 后续衔接
 
@@ -84,4 +87,4 @@ Phase 2 完成后的重心不应再是继续堆外围功能，而应转向 `Phas
 - 统一 runtime 装配
 - 补齐 Subagent 闭环
 - 提取最小路由抽象
-- 冻结存储策略
+- 继续安全与稳定性硬化

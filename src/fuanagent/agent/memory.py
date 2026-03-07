@@ -31,10 +31,12 @@ class MemoryStore:
                 raise RuntimeError("sqlite backend requires sqlite_store")
             date_key = datetime.now().strftime("%Y-%m-%d")
             rows = self.sqlite_store.query_memory(memory_type="daily", date_key=date_key, limit=500)
-            return self._render_memory_rows(reversed(rows))
+            rendered = self._render_memory_rows(reversed(rows))
+            if rendered:
+                return rendered
+            return self._read_today_file()
 
-        path = self.get_today_file()
-        return path.read_text(encoding="utf-8") if path.exists() else ""
+        return self._read_today_file()
 
     def append_today(self, content: str) -> None:
         if self.backend == "sqlite":
@@ -58,9 +60,12 @@ class MemoryStore:
             if self.sqlite_store is None:
                 raise RuntimeError("sqlite backend requires sqlite_store")
             rows = self.sqlite_store.query_memory(memory_type="long_term", limit=1000)
-            return self._render_memory_rows(reversed(rows))
+            rendered = self._render_memory_rows(reversed(rows))
+            if rendered:
+                return rendered
+            return self._read_long_term_file()
 
-        return self.memory_file.read_text(encoding="utf-8") if self.memory_file.exists() else ""
+        return self._read_long_term_file()
 
     def write_long_term(self, content: str) -> None:
         if self.backend == "sqlite":
@@ -121,3 +126,10 @@ class MemoryStore:
             content = str(row.get("content", ""))
             lines.append(f"- [{timestamp}] (source: {source}) {content}")
         return "\n".join(lines).strip()
+
+    def _read_today_file(self) -> str:
+        path = self.get_today_file()
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def _read_long_term_file(self) -> str:
+        return self.memory_file.read_text(encoding="utf-8") if self.memory_file.exists() else ""

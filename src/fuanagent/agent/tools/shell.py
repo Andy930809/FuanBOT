@@ -37,6 +37,7 @@ class ExecTool(Tool):
         playwright_command_policy: str = "warn",
         capture_full_output: bool = True,
         output_log_dir: Optional[Path | str] = None,
+        result_max_chars: int | None = 4000,
         codex_evidence_required: bool = True,
         audit_sink: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
@@ -54,6 +55,7 @@ class ExecTool(Tool):
             raw_output_log_dir = self._workspace / raw_output_log_dir
         self._output_log_dir = raw_output_log_dir.resolve()
         self._capture_full_output = bool(capture_full_output)
+        self._result_max_chars = self._normalize_result_max_chars(result_max_chars)
         self._codex_evidence_required = bool(codex_evidence_required)
         self._audit_sink = audit_sink
         self._playwright_command_policy = self._normalize_playwright_policy(
@@ -73,6 +75,12 @@ class ExecTool(Tool):
             r"\bremove-item\b",
             r"\bdel\b",
             r"\berase\b",
+        ]
+        self._high_risk_patterns = [
+            r"\b(curl|wget)\b[^\n]*\|\s*(sh|bash|zsh|powershell|pwsh)\b",
+            r"\|\s*(sh|bash|zsh|powershell|pwsh)\b",
+            r"\b(invoke-expression|iex)\b",
+            r"\bset-executionpolicy\b",
         ]
 
     def set_context(self, context: Dict[str, Any]) -> None:
@@ -163,6 +171,9 @@ class ExecTool(Tool):
             policy_action,
             rewritten_command,
         ) = self._apply_playwright_policy(command)
+        high_risk_warning, high_risk_action = self._apply_high_risk_policy(command)
+        policy_warning = self._merge_policy_warning(policy_warning, high_risk_warning)
+        policy_action = self._merge_policy_action(policy_action, high_risk_action)
 
         if effective_command != command:
             original_command = command
@@ -195,6 +206,7 @@ class ExecTool(Tool):
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
             proc.kill()
+            await proc.communicate()
             status = "timeout"
             error_message = f"Timeout after {timeout}s"
             timeout_msg = f"Error: {error_message}"
@@ -299,6 +311,47 @@ class ExecTool(Tool):
             "playwright_warn",
             None,
         )
+
+    def _apply_high_risk_policy(self, command: str) -> tuple[str, str]:
+        lowered = command.lower()
+        for pattern in self._high_risk_patterns:
+            if re.search(pattern, lowered):
+                return (
+                    "Warning: High-risk command detected. Review intent and inputs carefully.",
+                    "high_risk_warn",
+                )
+        return "", ""
+
+    def _merge_policy_warning(self, current: str, new_warning: str) -> str:
+        if not current:
+            return new_warning
+        if not new_warning:
+            return current
+        if new_warning in current:
+            return current
+        return f"{current}\n{new_warning}"
+
+    def _merge_policy_action(self, current: str, new_action: str) -> str:
+        if not current:
+            return new_action
+        if not new_action:
+            return current
+        parts = [item.strip() for item in current.split(",") if item.strip()]
+        if new_action in parts:
+            return current
+        parts.append(new_action)
+        return ",".join(parts)
+
+    def _normalize_result_max_chars(self, value: int | None) -> int | None:
+        if value is None:
+            return None
+        try:
+            normalized = int(value)
+        except (TypeError, ValueError):
+            return 4000
+        if normalized <= 0:
+            return None
+        return normalized
 
     def _is_non_cli_playwright_command(self, command: str) -> bool:
         lowered = command.lower()
@@ -415,9 +468,10 @@ class ExecTool(Tool):
             original_command=original_command,
             rewritten_command=rewritten_command,
         )
+        rendered_output = self._truncate_result_output(output)
         if output_path:
             return self._append_evidence(
-                output=output,
+                output=rendered_output,
                 command=command,
                 exit_code=exit_code,
                 duration_ms=duration_ms,
@@ -425,10 +479,23 @@ class ExecTool(Tool):
             )
         if self._codex_evidence_required and self._is_codex_command(command):
             note = "Warning: codex command output capture is required but not available."
-            if output:
-                return f"{output}\n{note}"
+            if rendered_output:
+                return f"{rendered_output}\n{note}"
             return note
-        return (output or "").strip()
+        return (rendered_output or "").strip()
+
+    def _truncate_result_output(self, output: str) -> str:
+        if self._result_max_chars is None:
+            return (output or "").strip()
+        text = output or ""
+        if len(text) <= self._result_max_chars:
+            return text.strip()
+        preview = text[: self._result_max_chars].rstrip()
+        return (
+            f"{preview}\n\n[Output truncated]\n"
+            f"shown_chars={self._result_max_chars}\n"
+            f"total_chars={len(text)}"
+        ).strip()
 
     def _write_output_capture(
         self,

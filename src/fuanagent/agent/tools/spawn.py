@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
+from fuanagent.bus import MessageBus
+
 from .base import Tool
 
 
@@ -12,20 +14,36 @@ class SubagentAdapter:
     def __init__(self) -> None:
         self._manager = None
         self._session_key: Optional[str] = None
+        self._context: Dict[str, Any] = {}
 
     def attach(self, manager: Any) -> None:
         self._manager = manager
 
+    def set_context(self, context: Dict[str, Any]) -> None:
+        self._context = context
+
     def set_session_key(self, session_key: str) -> None:
         self._session_key = session_key
 
-    def spawn(self, task: str, label: str = "", session_key: Optional[str] = None) -> str:
+    def spawn(
+        self,
+        task: str,
+        label: str = "",
+        session_key: Optional[str] = None,
+        timeout_seconds: float | None = None,
+    ) -> str:
         if not self._manager:
             return "Error: Subagent manager not configured"
         use_key = session_key or self._session_key
         if not use_key:
             return "Error: session_key not available"
-        return self._manager.spawn(task, session_key=use_key, label=label)
+        return self._manager.spawn(
+            task,
+            session_key=use_key,
+            label=label,
+            timeout_seconds=timeout_seconds,
+            notify_context=self._build_notify_context(),
+        )
 
     def spawn_with_policy(
         self,
@@ -33,6 +51,7 @@ class SubagentAdapter:
         label: str = "",
         session_key: Optional[str] = None,
         reuse_if_running: bool = True,
+        timeout_seconds: float | None = None,
     ) -> str:
         if not self._manager:
             return "Error: Subagent manager not configured"
@@ -44,6 +63,8 @@ class SubagentAdapter:
             session_key=use_key,
             label=label,
             reuse_if_running=reuse_if_running,
+            timeout_seconds=timeout_seconds,
+            notify_context=self._build_notify_context(),
         )
 
     def status(
@@ -62,6 +83,22 @@ class SubagentAdapter:
             payload["task"] = self._manager.get_result(task_id)
         return payload
 
+    def _build_notify_context(self) -> Optional[Dict[str, Any]]:
+        bus = self._context.get("bus")
+        channel = self._context.get("channel")
+        chat_id = self._context.get("chat_id")
+        if not isinstance(bus, MessageBus):
+            return None
+        if not isinstance(channel, str) or not channel:
+            return None
+        if not isinstance(chat_id, str) or not chat_id:
+            return None
+        return {
+            "bus": bus,
+            "channel": channel,
+            "chat_id": chat_id,
+        }
+
 
 class SpawnTool(Tool):
     name = "spawn"
@@ -73,6 +110,7 @@ class SpawnTool(Tool):
             "label": {"type": "string"},
             "session_key": {"type": "string"},
             "reuse_if_running": {"type": "boolean"},
+            "timeout_seconds": {"type": "number"},
         },
         "required": ["task"],
     }
@@ -84,11 +122,15 @@ class SpawnTool(Tool):
         if session_key:
             self._adapter.set_session_key(session_key)
 
+    def set_context(self, context: Dict[str, Any]) -> None:
+        self._adapter.set_context(context)
+
     async def execute(self, **kwargs: Any) -> str:
         task = kwargs.get("task")
         label = kwargs.get("label", "")
         session_key = kwargs.get("session_key")
         reuse_if_running = kwargs.get("reuse_if_running", True)
+        timeout_seconds = kwargs.get("timeout_seconds")
 
         if not task:
             return "Error: task is required"
@@ -98,6 +140,7 @@ class SpawnTool(Tool):
             label=label,
             session_key=session_key,
             reuse_if_running=bool(reuse_if_running),
+            timeout_seconds=timeout_seconds,
         )
         return f"Spawned: {task_id}"
 

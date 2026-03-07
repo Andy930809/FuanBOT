@@ -535,6 +535,7 @@ name = "fuanagent"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "aiohttp" },
     { name = "croniter" },
     { name = "discord-py" },
     { name = "httpx" },
@@ -556,6 +557,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.13.3" },
     { name = "croniter", specifier = ">=6.0.0" },
     { name = "discord-py", specifier = ">=2.6.4" },
     { name = "httpx", specifier = ">=0.28.1" },

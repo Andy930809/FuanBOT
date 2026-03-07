@@ -40,6 +40,43 @@ def test_session_manager_sqlite_roundtrip(tmp_path: Path):
     assert manager.load("discord:chan:s1") is None
 
 
+def test_session_manager_sqlite_loads_legacy_jsonl_when_sqlite_missing(tmp_path: Path):
+    sqlite = SQLiteStore(tmp_path / "fuanbot.db")
+    manager = SessionManager(backend="sqlite", sqlite_store=sqlite)
+    manager.sessions_dir = tmp_path / "sessions"
+    manager.sessions_dir.mkdir(parents=True, exist_ok=True)
+
+    legacy_manager = SessionManager()
+    legacy_manager.sessions_dir = manager.sessions_dir
+    legacy = legacy_manager.get_or_create("discord:chan:legacy")
+    legacy.add_message("user", "hello from jsonl")
+    legacy_manager.save(legacy)
+
+    loaded = manager.load("discord:chan:legacy")
+
+    assert loaded is not None
+    assert loaded.messages[0]["content"] == "hello from jsonl"
+
+
+def test_session_manager_sqlite_delete_also_removes_legacy_jsonl(tmp_path: Path):
+    sqlite = SQLiteStore(tmp_path / "fuanbot.db")
+    manager = SessionManager(backend="sqlite", sqlite_store=sqlite)
+    manager.sessions_dir = tmp_path / "sessions"
+    manager.sessions_dir.mkdir(parents=True, exist_ok=True)
+
+    legacy_manager = SessionManager()
+    legacy_manager.sessions_dir = manager.sessions_dir
+    session = legacy_manager.get_or_create("discord:chan:legacy")
+    session.add_message("user", "delete me")
+    legacy_manager.save(session)
+
+    legacy_path = manager._get_session_path("discord:chan:legacy")
+    assert legacy_path.exists()
+
+    assert manager.delete("discord:chan:legacy") is True
+    assert legacy_path.exists() is False
+
+
 def test_memory_store_sqlite_context(tmp_path: Path):
     sqlite = SQLiteStore(tmp_path / "fuanbot.db")
     store = MemoryStore(tmp_path, backend="sqlite", sqlite_store=sqlite)
@@ -51,6 +88,16 @@ def test_memory_store_sqlite_context(tmp_path: Path):
     assert "remember this" in context
     assert "Today's Notes" in context
     assert "daily note" in context
+
+
+def test_memory_store_sqlite_reads_legacy_files_when_sqlite_empty(tmp_path: Path):
+    sqlite = SQLiteStore(tmp_path / "fuanbot.db")
+    store = MemoryStore(tmp_path, backend="sqlite", sqlite_store=sqlite)
+    store.memory_file.write_text("legacy memory", encoding="utf-8")
+    store.get_today_file().write_text("legacy daily", encoding="utf-8")
+
+    assert store.read_long_term() == "legacy memory"
+    assert store.read_today() == "legacy daily"
 
 
 @pytest.mark.asyncio

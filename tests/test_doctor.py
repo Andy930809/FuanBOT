@@ -16,6 +16,10 @@ def test_run_doctor_reports_missing_required_fields(monkeypatch, tmp_path: Path)
             "tools": {"web": {"enabled": True, "searchEndpoint": ""}},
             "control_plane": {"enabled": True, "token": ""},
             "web_console": {"enabled": True, "port": 90000},
+            "storage": {
+                "backend": "sqlite",
+                "sqlite": {"path": str(tmp_path / "fuanbot.db")},
+            },
         }
     )
 
@@ -62,6 +66,10 @@ def test_run_doctor_passes_core_checks(monkeypatch, tmp_path: Path):
             },
             "control_plane": {"enabled": True, "token": "cp-token"},
             "web_console": {"enabled": True, "port": 8780},
+            "storage": {
+                "backend": "sqlite",
+                "sqlite": {"path": str(tmp_path / "fuanbot.db")},
+            },
         }
     )
 
@@ -74,6 +82,47 @@ def test_run_doctor_passes_core_checks(monkeypatch, tmp_path: Path):
     assert checks["tools.web.search_endpoint"].status == "pass"
     assert checks["control_plane.token"].status == "pass"
     assert checks["web_console.port"].status == "pass"
+    assert checks["storage.backend"].status == "pass"
+    assert checks["storage.sqlite.path"].status == "pass"
     assert checks["runtime.codex"].status == "pass"
     assert checks["runtime.playwright_cli"].status == "pass"
     assert report.fail_count == 0
+
+
+def test_run_doctor_warns_for_jsonl_backend(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr("fuanagent.doctor.shutil.which", lambda _name: None)
+    config = AppConfig.model_validate(
+        {
+            "agents": {"defaults": {"workspace": str(tmp_path / "workspace"), "model": "glm-4.5"}},
+            "providers": {"openai": {"apiKey": "k", "apiBase": "https://example.test"}},
+            "storage": {"backend": "jsonl"},
+        }
+    )
+
+    report = run_doctor(config, config_path=tmp_path / "config.json")
+    checks = {item.id: item for item in report.checks}
+
+    assert checks["storage.backend"].status == "warn"
+    assert "compatibility-only" in checks["storage.backend"].summary
+
+
+def test_run_doctor_fails_for_unusable_sqlite_path(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr("fuanagent.doctor.shutil.which", lambda _name: None)
+    blocked_parent = tmp_path / "blocked"
+    blocked_parent.write_text("occupied", encoding="utf-8")
+    config = AppConfig.model_validate(
+        {
+            "agents": {"defaults": {"workspace": str(tmp_path / "workspace"), "model": "glm-4.5"}},
+            "providers": {"openai": {"apiKey": "k", "apiBase": "https://example.test"}},
+            "storage": {
+                "backend": "sqlite",
+                "sqlite": {"path": str(blocked_parent / "fuanbot.db")},
+            },
+        }
+    )
+
+    report = run_doctor(config, config_path=tmp_path / "config.json")
+    checks = {item.id: item for item in report.checks}
+
+    assert checks["storage.backend"].status == "pass"
+    assert checks["storage.sqlite.path"].status == "fail"

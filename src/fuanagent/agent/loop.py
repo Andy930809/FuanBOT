@@ -42,9 +42,11 @@ class AgentLoop:
         web_user_agent: str = "FuanAgent/0.1",
         exec_audit_enabled: bool = True,
         exec_audit_path: str | None = None,
+        exec_timeout_seconds: int = 60,
         playwright_command_policy: str = "warn",
         exec_capture_full_output: bool = True,
         exec_output_log_dir: str | None = None,
+        exec_result_max_chars: int = 4000,
         exec_wait_status_interval_seconds: float = 15.0,
         exec_codex_evidence_required: bool = True,
         storage_backend: str = "jsonl",
@@ -65,13 +67,18 @@ class AgentLoop:
         self.web_user_agent = web_user_agent
         self.exec_audit_enabled = exec_audit_enabled
         self.exec_audit_path = exec_audit_path
+        self.exec_timeout_seconds = exec_timeout_seconds
         self.playwright_command_policy = playwright_command_policy
         self.exec_capture_full_output = exec_capture_full_output
         self.exec_output_log_dir = exec_output_log_dir
+        self.exec_result_max_chars = exec_result_max_chars
         self.exec_wait_status_interval_seconds = exec_wait_status_interval_seconds
         self.exec_codex_evidence_required = exec_codex_evidence_required
         self.storage_backend = str(storage_backend or "jsonl").strip().lower()
         sqlite_path = storage_sqlite_path or "~/.fuanagent/data/fuanbot.db"
+        self.storage_sqlite_path = sqlite_path
+        self.storage_sqlite_journal_mode = storage_sqlite_journal_mode
+        self.storage_sqlite_synchronous = storage_sqlite_synchronous
         self.sqlite_store = (
             SQLiteStore(
                 Path(sqlite_path),
@@ -92,10 +99,43 @@ class AgentLoop:
             sqlite_store=self.sqlite_store,
         )
         self.tools = ToolRegistry()
-        self.subagents = SubagentManager(AgentFactory(self))
+        self.subagents = SubagentManager(
+            AgentFactory(self),
+            status_interval_seconds=float(self.exec_wait_status_interval_seconds),
+        )
         self.trace = TraceLogger(enabled=trace_enabled, echo=trace_echo)
         self._runtime_bus: MessageBus | None = None
         self._register_default_tools()
+
+    def clone_for_subagent(self) -> "AgentLoop":
+        return AgentLoop(
+            provider=self.provider,
+            workspace=self.workspace,
+            model=self.model,
+            max_iterations=self.max_iterations,
+            max_tokens=self.max_tokens,
+            temperature=self.temperature,
+            trace_enabled=self.trace.enabled,
+            trace_echo=self.trace.echo,
+            web_enabled=self.web_enabled,
+            web_search_endpoint=self.web_search_endpoint,
+            web_api_key=self.web_api_key,
+            web_timeout_seconds=self.web_timeout_seconds,
+            web_user_agent=self.web_user_agent,
+            exec_audit_enabled=self.exec_audit_enabled,
+            exec_audit_path=self.exec_audit_path,
+            exec_timeout_seconds=self.exec_timeout_seconds,
+            playwright_command_policy=self.playwright_command_policy,
+            exec_capture_full_output=self.exec_capture_full_output,
+            exec_output_log_dir=self.exec_output_log_dir,
+            exec_result_max_chars=self.exec_result_max_chars,
+            exec_wait_status_interval_seconds=self.exec_wait_status_interval_seconds,
+            exec_codex_evidence_required=self.exec_codex_evidence_required,
+            storage_backend=self.storage_backend,
+            storage_sqlite_path=self.storage_sqlite_path,
+            storage_sqlite_journal_mode=self.storage_sqlite_journal_mode,
+            storage_sqlite_synchronous=self.storage_sqlite_synchronous,
+        )
 
     def _register_default_tools(self) -> None:
         self.tools.register(ReadFileTool(self.workspace))
@@ -105,6 +145,7 @@ class AgentLoop:
         self.tools.register(
             ExecTool(
                 self.workspace,
+                timeout_seconds=self.exec_timeout_seconds,
                 audit_enabled=self.exec_audit_enabled,
                 audit_path=Path(self.exec_audit_path).expanduser()
                 if self.exec_audit_path
@@ -114,6 +155,7 @@ class AgentLoop:
                 output_log_dir=Path(self.exec_output_log_dir).expanduser()
                 if self.exec_output_log_dir
                 else None,
+                result_max_chars=self.exec_result_max_chars,
                 codex_evidence_required=self.exec_codex_evidence_required,
                 audit_sink=self.sqlite_store.record_exec_audit if self.sqlite_store else None,
             )

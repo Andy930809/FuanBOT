@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, List, Literal, Optional
 
 from fuanagent.config.schema import AppConfig
+from fuanagent.storage import SQLiteStore
 
 
 CheckStatus = Literal["pass", "warn", "fail"]
@@ -81,6 +82,7 @@ def run_doctor(
     workspace = workspace_root or config.agents.defaults.workspace.expanduser()
     checks.append(_check_config_path(config_path))
     checks.append(_check_workspace(workspace))
+    checks.extend(_check_storage(config))
     checks.extend(_check_provider(config))
     checks.extend(_check_discord(config))
     checks.extend(_check_web_tools(config))
@@ -145,6 +147,91 @@ def _check_workspace(workspace: Path) -> DoctorCheck:
         summary="Workspace is writable.",
         details={"path": str(workspace)},
     )
+
+
+def _check_storage(config: AppConfig) -> list[DoctorCheck]:
+    checks: list[DoctorCheck] = []
+    backend = str(config.storage.backend or "").strip().lower()
+    supported_backends = {"jsonl", "sqlite"}
+    if backend not in supported_backends:
+        checks.append(
+            DoctorCheck(
+                id="storage.backend",
+                status="fail",
+                summary="Storage backend is unsupported.",
+                fix="Set storage.backend to sqlite. jsonl is compatibility-only.",
+                details={"backend": backend},
+            )
+        )
+        return checks
+
+    if backend == "jsonl":
+        checks.append(
+            DoctorCheck(
+                id="storage.backend",
+                status="warn",
+                summary="JSONL backend is compatibility-only.",
+                fix="Switch storage.backend to sqlite for the default mainline path.",
+                details={"backend": backend},
+            )
+        )
+        return checks
+
+    checks.append(
+        DoctorCheck(
+            id="storage.backend",
+            status="pass",
+            summary="SQLite backend is active.",
+            details={"backend": backend},
+        )
+    )
+
+    sqlite_path_raw = str(config.storage.sqlite.path or "").strip()
+    if not sqlite_path_raw:
+        checks.append(
+            DoctorCheck(
+                id="storage.sqlite.path",
+                status="fail",
+                summary="SQLite path is empty.",
+                fix="Set storage.sqlite.path to a writable database path.",
+            )
+        )
+        return checks
+
+    db_path = Path(sqlite_path_raw).expanduser()
+    existed_before = db_path.exists()
+    try:
+        SQLiteStore(
+            db_path,
+            journal_mode=config.storage.sqlite.journal_mode,
+            synchronous=config.storage.sqlite.synchronous,
+        )
+    except Exception as exc:
+        checks.append(
+            DoctorCheck(
+                id="storage.sqlite.path",
+                status="fail",
+                summary="SQLite path cannot be initialized.",
+                fix="Set storage.sqlite.path to a writable location and verify parent directory permissions.",
+                details={"path": str(db_path), "error": str(exc)},
+            )
+        )
+        return checks
+
+    checks.append(
+        DoctorCheck(
+            id="storage.sqlite.path",
+            status="pass",
+            summary="SQLite path can be initialized.",
+            details={
+                "path": str(db_path),
+                "existed": existed_before,
+                "journal_mode": config.storage.sqlite.journal_mode,
+                "synchronous": config.storage.sqlite.synchronous,
+            },
+        )
+    )
+    return checks
 
 
 def _check_provider(config: AppConfig) -> list[DoctorCheck]:

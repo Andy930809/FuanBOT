@@ -1,4 +1,4 @@
-"""Session storage using JSONL files."""
+"""Session storage using JSONL compatibility files or SQLite."""
 
 from __future__ import annotations
 
@@ -55,6 +55,9 @@ class SessionManager:
         if self.backend == "sqlite":
             return self._load_sqlite(key)
 
+        return self._load_jsonl(key)
+
+    def _load_jsonl(self, key: str) -> Optional[Session]:
         path = self._get_session_path(key)
         if not path.exists():
             return None
@@ -88,7 +91,7 @@ class SessionManager:
             raise RuntimeError("sqlite backend requires sqlite_store")
         payload = self.sqlite_store.load_session(key)
         if payload is None:
-            return None
+            return self._load_jsonl(key)
         return Session(
             key=key,
             messages=payload["messages"],
@@ -142,7 +145,13 @@ class SessionManager:
         if self.backend == "sqlite":
             if self.sqlite_store is None:
                 raise RuntimeError("sqlite backend requires sqlite_store")
-            return self.sqlite_store.delete_session(key)
+            deleted_sqlite = self.sqlite_store.delete_session(key)
+            path = self._get_session_path(key)
+            deleted_jsonl = False
+            if path.exists():
+                path.unlink()
+                deleted_jsonl = True
+            return deleted_sqlite or deleted_jsonl
 
         path = self._get_session_path(key)
         if not path.exists():

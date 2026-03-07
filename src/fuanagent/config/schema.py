@@ -86,9 +86,11 @@ class WebToolsConfig(BaseModel):
 class ExecToolsConfig(BaseModel):
     audit_enabled: bool = Field(default=True, alias="auditEnabled")
     audit_path: Optional[str] = Field(default=None, alias="auditPath")
+    timeout_seconds: int = Field(default=60, alias="timeoutSeconds")
     playwright_command_policy: str = Field(default="warn", alias="playwrightCommandPolicy")
     capture_full_output: bool = Field(default=True, alias="captureFullOutput")
     output_log_dir: str = Field(default="logs/exec_output", alias="outputLogDir")
+    result_max_chars: int = Field(default=4000, alias="resultMaxChars")
     wait_status_interval_seconds: int = Field(default=15, alias="waitStatusIntervalSeconds")
     codex_evidence_required: bool = Field(default=True, alias="codexEvidenceRequired")
 
@@ -160,7 +162,7 @@ class StorageSQLiteConfig(BaseModel):
 
 
 class StorageConfig(BaseModel):
-    backend: str = "jsonl"
+    backend: str = "sqlite"
     sqlite: StorageSQLiteConfig = Field(default_factory=StorageSQLiteConfig)
 
     model_config = {"extra": "ignore"}

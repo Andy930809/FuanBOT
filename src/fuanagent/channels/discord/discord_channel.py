@@ -13,9 +13,11 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from fuanagent.bus import InboundMessage, MessageBus, OutboundMessage
+from fuanagent.access import check_discord_access
+from fuanagent.bus import MessageBus, OutboundMessage
 from fuanagent.channels.base import BaseChannel
 from fuanagent.config.schema import DiscordConfig
+from fuanagent.routing import build_inbound_message
 
 
 @dataclass
@@ -76,7 +78,7 @@ class FuanAgentBot(commands.Bot):
         session_id = self.get_active_session_id(message.channel.id)
         self.touch_session(message.channel.id, session_id)
 
-        inbound = InboundMessage(
+        inbound = build_inbound_message(
             channel="discord",
             sender_id=str(message.author.id),
             chat_id=str(message.channel.id),
@@ -85,8 +87,8 @@ class FuanAgentBot(commands.Bot):
                 "guild_id": str(message.guild.id) if message.guild else None,
                 "channel_id": str(message.channel.id),
                 "message_id": str(message.id),
-                "session_id": session_id,
             },
+            default_session_id=session_id,
         )
         await self.bus.publish_inbound(inbound)
 
@@ -157,19 +159,13 @@ class FuanAgentBot(commands.Bot):
         return datetime.now().strftime("s%Y%m%d%H%M%S")
 
     def _is_allowed_message(self, message: discord.Message) -> bool:
-        if self.config.allow_guilds:
-            if not message.guild or str(message.guild.id) not in self.config.allow_guilds:
-                return False
-
-        if self.config.allow_channels:
-            if str(message.channel.id) not in self.config.allow_channels:
-                return False
-
-        if self.config.allow_from:
-            if str(message.author.id) not in self.config.allow_from:
-                return False
-
-        return True
+        decision = check_discord_access(
+            self.config,
+            guild_id=str(message.guild.id) if message.guild else None,
+            channel_id=str(message.channel.id),
+            sender_id=str(message.author.id),
+        )
+        return decision.allowed
 
     def _resolve_message_content(self, message: discord.Message) -> str | None:
         content = message.content.strip()
@@ -206,7 +202,7 @@ class DiscordCommands(commands.Cog):
         future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.bot.pending[request_id] = PendingReply(interaction=interaction, future=future)
 
-        inbound = InboundMessage(
+        inbound = build_inbound_message(
             channel="discord",
             sender_id=str(interaction.user.id),
             chat_id=str(interaction.channel_id),
@@ -215,8 +211,8 @@ class DiscordCommands(commands.Cog):
                 "guild_id": str(interaction.guild_id) if interaction.guild_id else None,
                 "channel_id": str(interaction.channel_id),
                 "reply_to": request_id,
-                "session_id": session_id,
             },
+            default_session_id=session_id,
         )
         await self.bot.bus.publish_inbound(inbound)
 
@@ -236,7 +232,7 @@ class DiscordCommands(commands.Cog):
         future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self.bot.pending[request_id] = PendingReply(interaction=interaction, future=future)
 
-        inbound = InboundMessage(
+        inbound = build_inbound_message(
             channel="discord",
             sender_id=str(interaction.user.id),
             chat_id=str(interaction.channel_id),
@@ -246,8 +242,8 @@ class DiscordCommands(commands.Cog):
                 "channel_id": str(interaction.channel_id),
                 "reply_to": request_id,
                 "action": "reset",
-                "session_id": session_id,
             },
+            default_session_id=session_id,
         )
         await self.bot.bus.publish_inbound(inbound)
 
@@ -298,6 +294,10 @@ class DiscordCommands(commands.Cog):
 
     @app_commands.command(name="status", description="Show bot status")
     async def status(self, interaction: discord.Interaction) -> None:
+        if not self._is_allowed_interaction(interaction):
+            await interaction.response.send_message("Not allowed", ephemeral=True)
+            return
+
         latency_ms = int(self.bot.latency * 1000)
         session_id = self.bot.get_active_session_id(interaction.channel_id)
         await interaction.response.send_message(
@@ -305,19 +305,13 @@ class DiscordCommands(commands.Cog):
         )
 
     def _is_allowed_interaction(self, interaction: discord.Interaction) -> bool:
-        if self.bot.config.allow_guilds:
-            if not interaction.guild_id or str(interaction.guild_id) not in self.bot.config.allow_guilds:
-                return False
-
-        if self.bot.config.allow_channels:
-            if not interaction.channel_id or str(interaction.channel_id) not in self.bot.config.allow_channels:
-                return False
-
-        if self.bot.config.allow_from:
-            if str(interaction.user.id) not in self.bot.config.allow_from:
-                return False
-
-        return True
+        decision = check_discord_access(
+            self.bot.config,
+            guild_id=str(interaction.guild_id) if interaction.guild_id else None,
+            channel_id=str(interaction.channel_id) if interaction.channel_id else None,
+            sender_id=str(interaction.user.id),
+        )
+        return decision.allowed
 
 
 class DiscordChannel(BaseChannel):

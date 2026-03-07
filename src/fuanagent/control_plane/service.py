@@ -10,8 +10,10 @@ from uuid import uuid4
 
 from aiohttp import WSMsgType, web
 
-from fuanagent.bus import InboundMessage, MessageBus, OutboundMessage
+from fuanagent.access import check_control_plane_token
+from fuanagent.bus import MessageBus, OutboundMessage
 from fuanagent.config.schema import ControlPlaneConfig
+from fuanagent.routing import build_inbound_message
 
 
 @dataclass
@@ -152,9 +154,8 @@ class ControlPlaneService:
         request_id: Any,
         payload: Dict[str, Any],
     ) -> None:
-        token = str(payload.get("token", "")).strip()
-        expected = (self._config.token or "").strip()
-        if expected and token != expected:
+        decision = check_control_plane_token(self._config, payload.get("token"))
+        if not decision.allowed:
             await self._send_error(client, request_id=request_id, message="unauthorized")
             return
         client.authorized = True
@@ -192,12 +193,13 @@ class ControlPlaneService:
         metadata["source"] = "control_plane"
         metadata["client_id"] = client.client_id
 
-        inbound = InboundMessage(
+        inbound = build_inbound_message(
             channel=channel,
             sender_id=sender_id,
             chat_id=chat_id,
             content=content,
             metadata=metadata,
+            default_session_id=str(payload.get("session_id", "")).strip() or None,
         )
         await self._bus.publish_inbound(inbound)
         await self._send(

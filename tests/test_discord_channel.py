@@ -7,6 +7,7 @@ import pytest
 from fuanagent.bus import MessageBus
 from fuanagent.channels.discord.discord_channel import DiscordChannel
 from fuanagent.channels.discord.discord_channel import (
+    DiscordCommands,
     FuanAgentBot,
     _is_bot_mentioned,
     _strip_bot_mentions,
@@ -19,7 +20,17 @@ def _fake_message(content: str, mentioned_ids: list[str], guild: bool = True):
         content=content,
         mentions=[SimpleNamespace(id=item) for item in mentioned_ids],
         guild=SimpleNamespace(id="guild-1") if guild else None,
+        channel=SimpleNamespace(id="channel-1"),
+        author=SimpleNamespace(id="user-1"),
     )
+
+
+class _DummyResponse:
+    def __init__(self) -> None:
+        self.messages: list[dict[str, object]] = []
+
+    async def send_message(self, content: str, ephemeral: bool = False) -> None:
+        self.messages.append({"content": content, "ephemeral": ephemeral})
 
 
 class DummyBot:
@@ -76,6 +87,45 @@ def test_resolve_message_content_direct_message():
     message = _fake_message("hello dm", [], guild=False)
     resolved = FuanAgentBot._resolve_message_content(bot, message)
     assert resolved == "hello dm"
+
+
+def test_is_allowed_message_uses_shared_access_rules():
+    bot = SimpleNamespace(
+        config=DiscordConfig.model_validate(
+            {
+                "allowGuilds": ["guild-1"],
+                "allowChannels": ["channel-1"],
+                "allowFrom": ["user-1"],
+            }
+        )
+    )
+    allowed = _fake_message("hello", [], guild=True)
+    denied = _fake_message("hello", [], guild=True)
+    denied.author = SimpleNamespace(id="user-2")
+
+    assert FuanAgentBot._is_allowed_message(bot, allowed) is True
+    assert FuanAgentBot._is_allowed_message(bot, denied) is False
+
+
+@pytest.mark.asyncio
+async def test_status_command_denies_disallowed_interaction():
+    response = _DummyResponse()
+    bot = SimpleNamespace(
+        config=DiscordConfig.model_validate({"allowFrom": ["user-1"]}),
+        latency=0.1,
+        get_active_session_id=lambda _channel_id: "default",
+    )
+    cog = DiscordCommands(bot)
+    interaction = SimpleNamespace(
+        guild_id="guild-1",
+        channel_id="channel-1",
+        user=SimpleNamespace(id="user-2"),
+        response=response,
+    )
+
+    await DiscordCommands.status.callback(cog, interaction)
+
+    assert response.messages == [{"content": "Not allowed", "ephemeral": True}]
 
 
 @pytest.mark.asyncio
