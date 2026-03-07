@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from fuanagent.access import validate_public_http_url
+
 from .base import Tool
 
 
@@ -120,6 +122,9 @@ class WebFetchTool(Tool):
     async def execute(self, url: str, max_chars: int = 4000) -> str:
         if not self._enabled:
             return "Error: web_fetch is disabled"
+        url_error = validate_public_http_url(url)
+        if url_error:
+            return f"Error: web_fetch blocked: {url_error}"
         try:
             text = await self._http_get_text(url)
         except Exception as exc:

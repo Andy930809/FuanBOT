@@ -46,3 +46,33 @@ async def test_web_fetch_compacts_text():
     tool._http_get_text = fake_get_text  # type: ignore[method-assign]
     result = await tool.execute(url="https://example.test/page", max_chars=40)
     assert result == "hello world next line"
+
+
+@pytest.mark.asyncio
+async def test_web_fetch_blocks_loopback_url():
+    tool = WebFetchTool(enabled=True)
+
+    result = await tool.execute(url="http://127.0.0.1:8000/private")
+
+    assert "blocked" in result
+    assert "loopback" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_web_fetch_blocks_private_ip_url():
+    tool = WebFetchTool(enabled=True)
+
+    result = await tool.execute(url="http://10.0.0.8/internal")
+
+    assert "blocked" in result
+    assert "private" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_web_fetch_blocks_non_http_scheme():
+    tool = WebFetchTool(enabled=True)
+
+    result = await tool.execute(url="file:///etc/passwd")
+
+    assert "blocked" in result
+    assert "http/https" in result

@@ -1,6 +1,6 @@
 ﻿# Discord 配置示例（当前 schema）
 
-最后更新：2026-03-06
+最后更新：2026-03-07
 
 ## 1. 最小可运行配置
 
@@ -15,7 +15,6 @@
       "allowGuilds": [],
       "allowChannels": [],
       "allowFrom": [],
-      "admins": [],
       "sync_commands": false
     }
   }
@@ -35,7 +34,6 @@
       "allowGuilds": ["YOUR_GUILD_ID"],
       "allowChannels": ["YOUR_CHANNEL_ID"],
       "allowFrom": ["YOUR_USER_ID"],
-      "admins": ["YOUR_USER_ID"],
       "sync_commands": false
     }
   }
@@ -55,8 +53,10 @@
 - `allowGuilds`：允许的服务器 ID 列表。
 - `allowChannels`：允许的频道 ID 列表。
 - `allowFrom`：允许的用户 ID 列表。
-- `admins`：管理员 ID 列表；当前仍是保留字段。
 - `sync_commands`：启动时是否同步 slash command。
+
+说明：
+- `admins` 已从当前 schema 中移除，不需要继续出现在配置文件里。
 
 ## 4. 环境变量方案
 

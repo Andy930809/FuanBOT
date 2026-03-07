@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from aiohttp import WSMsgType, web
 
-from fuanagent.access import check_control_plane_token
+from fuanagent.access import check_control_plane_token, is_loopback_host
 from fuanagent.bus import MessageBus, OutboundMessage
 from fuanagent.config.schema import ControlPlaneConfig
 from fuanagent.routing import build_inbound_message
@@ -59,6 +59,8 @@ class ControlPlaneService:
             return
         if self._running:
             return
+        if not is_loopback_host(self._config.host) and not str(self._config.token or "").strip():
+            raise ValueError("Control plane requires a token when bound to a non-loopback host")
         self._running = True
         self._bus.subscribe_outbound_all(self._on_outbound)
         self._runner = web.AppRunner(self._app)

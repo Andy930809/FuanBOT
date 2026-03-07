@@ -74,3 +74,19 @@ async def test_web_console_collects_recent_errors_and_renders_html():
     finally:
         await service.stop()
 
+
+@pytest.mark.asyncio
+async def test_web_console_rejects_remote_host():
+    bus = MessageBus()
+    service = WebConsoleService(
+        bus,
+        WebConsoleConfig(
+            enabled=True,
+            host="0.0.0.0",
+            port=0,
+            path_prefix="",
+        ),
+    )
+
+    with pytest.raises(ValueError, match="loopback"):
+        await service.start()

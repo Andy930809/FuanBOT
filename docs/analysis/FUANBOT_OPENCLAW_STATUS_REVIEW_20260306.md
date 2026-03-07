@@ -1,10 +1,10 @@
 ﻿# FuanBOT 现状评估与 OpenClaw 对标结论（2026-03-06）
 
-最后更新：2026-03-06
+最后更新：2026-03-07
 
 ## 1. 结论摘要
 
-- `FuanBOT` 当前不是偏题项目，而是一个已经完成大半个 `Phase 2`、正在进入 `Phase 3` 的 `OpenClaw-lite`。
+- `FuanBOT` 当前不是偏题项目，而是一个已经完成 `Phase 2`、并完成 `Phase 3` 骨架收口的 `OpenClaw-lite`。
 - 当前主线方向总体正确：`Discord + Agent Loop + Tool Runtime + Session + Control Plane + Storage + Doctor` 这条链路已经建立。
 - 真正的差距不在“有没有更多功能”，而在“有没有平台化基础设施”。`openclaw` 的完整度主要来自：统一路由、插件系统、多渠道抽象、节点能力、配置迁移与长期运维体系。
 - 如果继续开发 `FuanBOT`，短期最该补的是运行时一致性、路由抽象、Subagent 闭环和存储策略收敛，而不是继续扩功能面。
@@ -24,7 +24,7 @@
 
 - `Phase 1`：已完成。
 - `Phase 2`：核心目标基本完成，剩余主要是文档、升级说明、浏览器自动化闭环补测。
-- `Phase 3`：已开头，但只完成了最基础的一层，距离“稳定性与平台化闭环”还有明显差距。
+- `Phase 3`：骨架硬化目标已收口；当前剩余重点已转为稳定性验证、恢复能力和浏览器自动化闭环验收。
 
 ## 3. 已经做对的方向
 
@@ -82,8 +82,8 @@
 
 ### 5.1 明显冗余
 
-- `main.py` 是孤儿入口，真实入口已经是 `fuanagent.cli.commands:app`。
-- `src/fuanagent/cli/commands.py` 中 `agent` 和 `gateway` 两条命令各自手工构建了一遍 `AgentLoop(...)`，存在装配重复。
+- `main.py` 的孤儿入口问题已修复，当前会直接转发到真实 CLI。
+- `agent` 与 `gateway` 的主要运行时装配已收敛到 `runtime factory`，但默认配置生成与历史兼容路径仍会继续带来维护成本。
 
 ### 5.2 文档状态
 
@@ -135,7 +135,7 @@
 
 - 日期：2026-03-06
 - 命令：`.\.venv\Scripts\python.exe -m pytest tests -q`
-- 结果：`71 passed`
+- 结果：`107 passed`
 - 备注：Windows 环境下 `tmp_path` 访问临时目录时需要提权复跑，同一命令提权后验证通过。
 
 ## 8. 后续开发建议

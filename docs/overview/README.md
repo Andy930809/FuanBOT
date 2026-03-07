@@ -23,9 +23,11 @@ FuanBOT 是一个 Python 实现的单用户个人 AI 助手框架。
 - Skills：支持扫描、摘要注入和 frontmatter 基础字段。
 - 渠道：Discord 已支持普通消息接入、`mentionOnly` 触发、`/ask`、`/status`、`/reset`、`/new`、`/sessions`、`/switch`。
 - 控制面：WS 控制平面 v1 已实现，支持 `connect`、`status`、`agent.run`、`events.subscribe`。
-- 控制台：最小只读 Web 控制台已实现，提供状态页和 `/api/status`。
+- 控制台：最小只读 Web 控制台已实现，提供状态页和 `/api/status`，并限制为 loopback 绑定。
 - 访问控制：已提取共享访问策略，Discord 消息、Discord Slash 命令与 Control Plane token 校验开始共用同一层判断。
 - `exec` 风控：除危险命令拦截、审批和 Playwright 策略外，已新增高风险命令告警语义，并支持统一默认超时与结果截断配置。
+- Web 工具：`web_fetch` 已限制为公共 `http/https` URL，不再允许 loopback、私网和本地宿主机地址。
+- 入口与配置：`main.py` 已转发到真实 CLI，`onboard` 默认配置改为复用共享 schema 输出，减少配置漂移。
 - 运维：已实现 `doctor`、Cron、Heartbeat、SQLite 查询与导出；`doctor` 已覆盖 workspace、SQLite 路径和关键运行配置检查。
 - Subagent：已具备后台任务、状态查询、同标签 running 任务复用、运行中播报，以及完成/失败/取消/超时的结构化自动回推。
 
@@ -45,7 +47,7 @@ FuanBOT 是一个 Python 实现的单用户个人 AI 助手框架。
 .\\.venv\\Scripts\\python.exe -m pytest -q tests
 ```
 
-结果：`100 passed`。
+结果：`107 passed`。
 
 说明：
 - Windows 环境下 `tmp_path` 访问临时目录时，需要提权复跑同一条 pytest 命令。
@@ -119,6 +121,7 @@ fuanagent storage-export --output snapshot.json
 2. 补浏览器自动化闭环验收与升级说明模板。
 3. 继续压实 Subagent 重启恢复和群聊降噪策略。
 4. 在稳定性数据足够前，不进入 Phase 4 的扩功能工作。
+5. 继续沿安全边界补齐更强的 URL 校验、恢复语义和运维治理。
 
 一句话总结：
 

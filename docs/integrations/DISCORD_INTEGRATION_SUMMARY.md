@@ -1,6 +1,6 @@
 ﻿# Discord 集成现状总结
 
-最后更新：2026-03-06
+最后更新：2026-03-07
 状态：当前实现说明
 
 ## 1. 当前已实现能力
@@ -23,6 +23,8 @@
   - `allowChannels`
   - `allowFrom`
 - slash command 响应通过 `reply_to` 与 pending future 闭环返回。
+- 消息与 Slash command 已共用共享访问策略判断。
+- Discord 会话语义已接入统一最小路由解析。
 
 ## 2. 当前行为边界
 
@@ -89,7 +91,6 @@ fuanagent gateway
 ## 7. 下一步建议
 
 优先级 P0：
-- 将 Discord 会话语义与统一路由解析收口。
 - 补强 Subagent 结果自动回推时的 Discord 表达方式。
 
 优先级 P1：

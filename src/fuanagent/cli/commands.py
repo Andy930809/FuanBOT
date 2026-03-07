@@ -12,7 +12,7 @@ import typer
 
 from fuanagent.bus import MessageBus
 from fuanagent.channels import ChannelManager
-from fuanagent.config import get_default_config_path, load_config
+from fuanagent.config import build_default_config_payload, get_default_config_path, load_config
 from fuanagent.doctor import report_to_json, run_doctor
 from fuanagent.runtime import build_agent_loop, build_gateway_runtime
 from fuanagent.storage import SQLiteStore
@@ -31,85 +31,7 @@ def onboard() -> None:
         typer.echo(f"Config already exists: {config_path}")
         return
 
-    payload = {
-        "agents": {
-            "defaults": {
-                "workspace": str(Path("~/.fuanagent/workspace")),
-                "model": "glm-4.5",
-                "max_iterations": 20,
-                "max_tokens": 4096,
-                "temperature": 0.7,
-            }
-        },
-        "providers": {
-            "openai": {
-                "apiKey": "",
-                "apiBase": "",
-            }
-        },
-        "channels": {
-            "discord": {
-                "enabled": False,
-                "token": "",
-                "prefix": "!",
-                "mentionOnly": True,
-                "allowGuilds": [],
-                "allowChannels": [],
-                "allowFrom": [],
-                "admins": [],
-                "sync_commands": False
-            }
-        },
-        "tools": {
-            "web": {
-                "enabled": False,
-                "searchEndpoint": "",
-                "apiKey": "",
-                "timeoutSeconds": 15,
-                "userAgent": "FuanAgent/0.1"
-            },
-            "exec": {
-                "auditEnabled": True,
-                "auditPath": None,
-                "timeoutSeconds": 60,
-                "playwrightCommandPolicy": "warn",
-                "captureFullOutput": True,
-                "outputLogDir": "logs/exec_output",
-                "resultMaxChars": 4000,
-                "waitStatusIntervalSeconds": 15,
-                "codexEvidenceRequired": True
-            }
-        },
-        "cron": {
-            "enabled": False,
-            "tasks": []
-        },
-        "heartbeat": {
-            "enabled": False,
-            "interval_seconds": 60
-        },
-        "control_plane": {
-            "enabled": False,
-            "host": "127.0.0.1",
-            "port": 8765,
-            "path": "/ws",
-            "token": ""
-        },
-        "web_console": {
-            "enabled": False,
-            "host": "127.0.0.1",
-            "port": 8780,
-            "path_prefix": ""
-        },
-        "storage": {
-            "backend": "sqlite",
-            "sqlite": {
-                "path": "~/.fuanagent/data/fuanbot.db",
-                "journal_mode": "WAL",
-                "synchronous": "NORMAL"
-            }
-        }
-    }
+    payload = build_default_config_payload()
 
     config_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     typer.echo(f"Created config at: {config_path}")
@@ -258,6 +180,8 @@ def _load_dotenv() -> None:
         load_dotenv()
     except Exception:
         pass
+
+
 def _create_sqlite_store_from_config(app_config) -> SQLiteStore | None:
     backend = str(app_config.storage.backend or "sqlite").strip().lower()
     if backend != "sqlite":

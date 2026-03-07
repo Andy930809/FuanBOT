@@ -126,3 +126,54 @@ def test_run_doctor_fails_for_unusable_sqlite_path(monkeypatch, tmp_path: Path):
 
     assert checks["storage.backend"].status == "pass"
     assert checks["storage.sqlite.path"].status == "fail"
+
+
+def test_run_doctor_fails_for_remote_control_plane_without_token(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr("fuanagent.doctor.shutil.which", lambda _name: None)
+    config = AppConfig.model_validate(
+        {
+            "agents": {"defaults": {"workspace": str(tmp_path / "workspace"), "model": "glm-4.5"}},
+            "providers": {"openai": {"apiKey": "k", "apiBase": "https://example.test"}},
+            "control_plane": {
+                "enabled": True,
+                "host": "0.0.0.0",
+                "port": 8765,
+                "path": "/ws",
+                "token": "",
+            },
+            "storage": {
+                "backend": "sqlite",
+                "sqlite": {"path": str(tmp_path / "fuanbot.db")},
+            },
+        }
+    )
+
+    report = run_doctor(config, config_path=tmp_path / "config.json")
+    checks = {item.id: item for item in report.checks}
+
+    assert checks["control_plane.host"].status == "fail"
+    assert checks["control_plane.token"].status == "fail"
+
+
+def test_run_doctor_fails_for_remote_web_console(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr("fuanagent.doctor.shutil.which", lambda _name: None)
+    config = AppConfig.model_validate(
+        {
+            "agents": {"defaults": {"workspace": str(tmp_path / "workspace"), "model": "glm-4.5"}},
+            "providers": {"openai": {"apiKey": "k", "apiBase": "https://example.test"}},
+            "web_console": {
+                "enabled": True,
+                "host": "0.0.0.0",
+                "port": 8780,
+            },
+            "storage": {
+                "backend": "sqlite",
+                "sqlite": {"path": str(tmp_path / "fuanbot.db")},
+            },
+        }
+    )
+
+    report = run_doctor(config, config_path=tmp_path / "config.json")
+    checks = {item.id: item for item in report.checks}
+
+    assert checks["web_console.host"].status == "fail"

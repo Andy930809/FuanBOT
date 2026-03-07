@@ -40,6 +40,11 @@
   - 最小路由抽象
   - Subagent 生命周期基础闭环
   - 存储策略冻结
+  - `main.py` 与真实 CLI 入口对齐
+  - `onboard` 默认配置改为复用共享 schema
+  - Control Plane 非 loopback 暴露时强制要求 token
+  - Web 控制台限制为 loopback 绑定
+  - `web_fetch` 限制为公共 `http/https` URL
 - 后续跟进：
   - 长时稳定性测试与故障注入
   - Subagent 重启恢复与群聊降噪

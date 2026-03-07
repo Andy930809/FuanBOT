@@ -6,6 +6,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from fuanagent.cli.commands import app
+from fuanagent.config.loader import build_default_config_payload
 
 
 def test_onboard_creates_config(monkeypatch, tmp_path: Path):
@@ -29,6 +30,7 @@ def test_onboard_creates_config(monkeypatch, tmp_path: Path):
     assert payload["tools"]["exec"]["resultMaxChars"] == 4000
     assert payload["storage"]["backend"] == "sqlite"
     assert payload["storage"]["sqlite"]["path"] == "~/.fuanagent/data/fuanbot.db"
+    assert payload == build_default_config_payload()
 
 
 def test_doctor_json_output_success(tmp_path: Path):

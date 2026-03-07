@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, List, Literal, Optional
 
+from fuanagent.access import is_loopback_host
 from fuanagent.config.schema import AppConfig
 from fuanagent.storage import SQLiteStore
 
@@ -390,15 +391,36 @@ def _check_control_plane(config: AppConfig) -> list[DoctorCheck]:
             summary="WS control plane is enabled.",
         )
     )
+    host = str(cp.host or "").strip()
+    host_safe = is_loopback_host(host)
     token = str(cp.token or "").strip()
     checks.append(
         DoctorCheck(
+            id="control_plane.host",
+            status="pass" if host_safe or token else "fail",
+            summary="Control plane host binding is safe."
+            if host_safe or token
+            else "Control plane is exposed on a non-loopback host without a token.",
+            fix=""
+            if host_safe or token
+            else "Bind control_plane.host to 127.0.0.1 or set control_plane.token.",
+            details={"host": host},
+        )
+    )
+    checks.append(
+        DoctorCheck(
             id="control_plane.token",
-            status="pass" if token else "warn",
+            status="pass" if token else ("pass" if host_safe else "fail"),
             summary="Control plane token is configured."
             if token
-            else "Control plane token is empty.",
-            fix="" if token else "Set control_plane.token in non-local environments.",
+            else (
+                "Control plane token is empty, but loopback-only binding is active."
+                if host_safe
+                else "Control plane token is empty."
+            ),
+            fix=""
+            if token or host_safe
+            else "Set control_plane.token in non-local environments.",
         )
     )
     return checks
@@ -423,6 +445,18 @@ def _check_web_console(config: AppConfig) -> list[DoctorCheck]:
             id="web_console.enabled",
             status="pass",
             summary="Web console is enabled.",
+        )
+    )
+    host = str(web_console.host or "").strip()
+    checks.append(
+        DoctorCheck(
+            id="web_console.host",
+            status="pass" if is_loopback_host(host) else "fail",
+            summary="Web console host binding is loopback-only."
+            if is_loopback_host(host)
+            else "Web console is exposed on a non-loopback host.",
+            fix="" if is_loopback_host(host) else "Bind web_console.host to 127.0.0.1.",
+            details={"host": host},
         )
     )
     if 1 <= int(web_console.port) <= 65535:

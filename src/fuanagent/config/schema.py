@@ -55,7 +55,6 @@ class DiscordConfig(BaseModel):
     allow_from: list[str] = Field(default_factory=list, alias="allowFrom")
     allow_guilds: list[str] = Field(default_factory=list, alias="allowGuilds")
     allow_channels: list[str] = Field(default_factory=list, alias="allowChannels")
-    admins: list[str] = Field(default_factory=list)
     sync_commands: bool = False
 
     model_config = {

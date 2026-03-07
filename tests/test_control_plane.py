@@ -167,3 +167,21 @@ async def test_control_plane_events_subscribe_receives_outbound_events():
                     await ws.receive(timeout=0.2)
     finally:
         await service.stop()
+
+
+@pytest.mark.asyncio
+async def test_control_plane_rejects_remote_host_without_token():
+    bus = MessageBus()
+    service = ControlPlaneService(
+        bus,
+        ControlPlaneConfig(
+            enabled=True,
+            host="0.0.0.0",
+            port=0,
+            path="/ws",
+            token=None,
+        ),
+    )
+
+    with pytest.raises(ValueError, match="requires a token"):
+        await service.start()

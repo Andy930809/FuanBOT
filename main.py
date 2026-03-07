@@ -1,5 +1,8 @@
-def main():
-    print("Hello from fuanbot!")
+from fuanagent.cli.commands import app
+
+
+def main() -> None:
+    app()
 
 
 if __name__ == "__main__":

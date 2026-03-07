@@ -18,7 +18,15 @@
 - `message` 工具不是占位，已经可以回发当前渠道消息。
 - `/reset` 不再是占位行为，已能清理当前活跃会话。
 - 仓库不再只有内部 `MessageBus` 队列，也已有最小 WS 控制平面。
-- 测试规模不再是 `23 passed`，截至 2026-03-06 为 `71 passed`。
+- 测试规模不再是 `23 passed`，截至 2026-03-07 已为 `107 passed`。
+
+## 2.1 2026-03-07 补充修订
+
+- `main.py` 已不再是孤儿入口，当前会直接转发到真实 CLI。
+- `onboard` 默认配置已改为复用共享 schema 输出，减少配置漂移。
+- Control Plane 非 loopback 绑定时已要求配置 token。
+- Web 控制台已限制为 loopback 绑定。
+- `web_fetch` 已限制为公共 `http/https` URL。
 - Discord 已不止基础 `/ask`，还支持 `/status`、`/new`、`/sessions`、`/switch`、`/reset`。
 - SQLite 存储已落地，不再是纯 JSONL 方案。
 

@@ -9,6 +9,7 @@ from typing import Any, Callable, Deque, Dict, Optional
 
 from aiohttp import web
 
+from fuanagent.access import is_loopback_host
 from fuanagent.bus import MessageBus, OutboundMessage
 from fuanagent.config.schema import WebConsoleConfig
 
@@ -44,6 +45,8 @@ class WebConsoleService:
             return
         if self._running:
             return
+        if not is_loopback_host(self._config.host):
+            raise ValueError("Web console may only bind to loopback hosts")
         self._running = True
         self._bus.subscribe_outbound_all(self._on_outbound)
         self._runner = web.AppRunner(self._app)

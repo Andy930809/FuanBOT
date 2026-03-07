@@ -24,7 +24,12 @@
 - Subagent 已支持后台运行、状态查询、取消、同标签 running 任务复用、固定间隔播报，以及完成/失败/取消/超时的结构化自动回推。
 - `sqlite` 已冻结为默认主路径，`jsonl` 仅保留兼容读取。
 - `doctor` 已覆盖 workspace、SQLite 路径和关键运行配置检查。
-- 测试已覆盖访问策略、runtime 装配、路由、Subagent 生命周期、Doctor 和 SQLite 兼容路径。
+- `main.py` 已转发到真实 CLI，入口不再漂移。
+- `onboard` 已改为复用共享 schema 生成默认配置，去除了一份历史冗余默认值。
+- Web 控制面进一步收紧：
+  - Control Plane 非 loopback 绑定时必须配置 token。
+  - Web 控制台只允许 loopback 绑定。
+  - `web_fetch` 仅允许公共 `http/https` URL，拦截 loopback、私网与本地宿主机地址。
 
 ## 3. 收口标准与结论
 
@@ -34,6 +39,7 @@
 - 路由与会话键解析已提取为独立最小模块。
 - Subagent 生命周期已形成基础闭环。
 - 存储主路径与兼容边界已冻结。
+- 入口、默认配置与关键 Web 暴露面已完成一轮去冗余与收紧。
 
 当前阶段判断：Phase 3 的骨架硬化目标已完成，不再阻塞后续版本推进。
 
@@ -45,12 +51,12 @@
 .\\.venv\\Scripts\\python.exe -m pytest tests -q
 ```
 
-结果：`100 passed`。
+结果：`107 passed`。
 
 说明：
 - Windows 下如遇 `tmp_path` 权限问题，可提权复跑同一条 pytest 命令。
-- 本次回归同时验证了新的 runtime、route、access、Subagent 和存储策略收口。
-- `exec` 超时后的子进程回收已补齐，`tests/test_tools.py` 当前已覆盖该分支。
+- 本次回归同时验证了新的 runtime、route、access、Subagent、存储策略与 Web 安全边界。
+- `exec` 超时后的子进程回收已补齐，相关测试已覆盖该分支。
 
 ## 5. 后续跟进（不阻塞 Phase 3 完成）
 
@@ -58,4 +64,5 @@
 - 渠道断线重连与恢复语义继续加固。
 - Subagent 重启恢复与群聊降噪策略继续优化。
 - 浏览器自动化闭环验收与升级说明模板补齐。
+- `web_fetch` 若后续继续扩展，建议再补 DNS 解析级 SSRF 防护。
 - 是否进入 Phase 4，继续以真实使用强度和稳定性反馈为准。

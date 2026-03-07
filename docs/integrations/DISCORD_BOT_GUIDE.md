@@ -1,6 +1,6 @@
 ﻿# Discord 接入指南（FuanBOT 当前实现）
 
-最后更新：2026-03-06
+最后更新：2026-03-07
 
 本指南只覆盖仓库当前实现，不包含未来规划特性。
 
@@ -51,7 +51,6 @@
       "allowGuilds": [],
       "allowChannels": [],
       "allowFrom": [],
-      "admins": [],
       "sync_commands": false
     }
   }
@@ -64,6 +63,7 @@
 - `allowChannels` 为空表示不限制频道。
 - `allowFrom` 为空表示不限制用户。
 - 建议生产环境配置 allowlist，不要全开放。
+- `admins` 已不在当前 schema 中，不需要再配置。
 
 Token 读取顺序：
 - `channels.discord.token`
@@ -133,6 +133,7 @@ slash command 链路：
 - 渠道层主要负责平台适配与数据转换，不承载复杂业务策略。
 - 路由、策略、Subagent 编排等逻辑应逐步收敛到统一 runtime。
 - 新增 Discord 行为时必须补测试。
+- 若同时启用 Control Plane 或 Web 控制台，建议继续保持默认 loopback 绑定，不要直接外放。
 
 ## 8. 关联文档
 
